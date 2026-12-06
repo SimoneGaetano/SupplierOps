@@ -1,0 +1,11 @@
+-- V1 — baseline dello schema di SupplierOps.
+--
+-- In M1 non esistono ancora tabelle di dominio: le introdurranno le milestone dei
+-- singoli moduli (M2 utenti, M3 fornitori e catalogo, M4 RFQ, ...), ognuna con una
+-- propria migrazione versionata.
+-- Questa migrazione:
+--   * fissa il punto di partenza versionato dello schema (prima voce di flyway_schema_history);
+--   * verifica end-to-end che Flyway 12.11.0 parli correttamente con PostgreSQL 18.
+--
+-- Il contenuto è permanente: questo file non va modificato. Ogni cambiamento futuro
+-- dello schema va in una nuova migrazione (V2, V3, ...), anche se annulla una precedente.

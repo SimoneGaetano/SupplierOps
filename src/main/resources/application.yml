@@ -1,0 +1,61 @@
+# =====================================================================
+# SupplierOps — configurazione applicativa
+#
+# Nessun segreto in questo file: i valori locali (credenziali del database)
+# arrivano da variabili d'ambiente oppure dal file `.env` della directory di
+# lavoro, che è escluso da Git ed è copiabile da `.env.example`.
+# =====================================================================
+
+spring:
+  application:
+    name: supplierops
+
+  # Importa `.env` (formato properties) se presente: rende l'avvio locale
+  # riproducibile senza esportare a mano le variabili in ogni shell.
+  # Se il file manca non è un errore: valgono le variabili d'ambiente o i default.
+  config:
+    import: optional:file:./.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:supplierops}
+    username: ${POSTGRES_USER:supplierops}
+    password: ${POSTGRES_PASSWORD:}
+
+  jpa:
+    # Lo schema è di Flyway (vedi TASK.md §6): Hibernate verifica soltanto che le entity
+    # corrispondano alle tabelle migrate, senza mai creare o modificare DDL.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    locations: classpath:db/migration
+
+# In M1 sono esposti soltanto health e info (nessun altro endpoint actuator).
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      # Mostra lo stato dei singoli componenti (db, ...) nel JSON di /actuator/health.
+      # In M1 non c'è ancora sicurezza; l'esposizione dei dettagli verrà rivista in M2.
+      show-details: always
+  info:
+    env:
+      # Boot non espone di default le property `info.*`; le rendiamo visibili su /actuator/info.
+      enabled: true
+
+info:
+  app:
+    name: SupplierOps
+    description: Backend per la gestione del processo di procurement
+    version: @project.version@
+
+# OpenAPI/Swagger UI: dipendenza e versione già fissate, l'esposizione avviene in M9.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

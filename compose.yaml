@@ -1,0 +1,36 @@
+# PostgreSQL 18 per lo sviluppo locale e la demo.
+#
+# Avvio:   docker compose up -d
+# Log:     docker compose logs -f postgres
+# Stop:    docker compose down            (i dati restano nel volume)
+# Reset:   docker compose down -v         (cancella volume e dati)
+#
+# I valori arrivano dal file `.env` (escluso da Git, copiabile da `.env.example`).
+
+name: supplierops
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: supplierops-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-supplierops}
+      POSTGRES_USER: ${POSTGRES_USER:-supplierops}
+      # Nessuna password di default nel repository: se manca, Compose si ferma con un errore esplicito.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definisci POSTGRES_PASSWORD in .env (vedi .env.example)}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 sposta PGDATA in /var/lib/postgresql/18/docker e dichiara il volume
+      # su /var/lib/postgresql: montare il vecchio /var/lib/postgresql/data non persisterebbe i dati.
+      - supplierops-postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  supplierops-postgres-data:

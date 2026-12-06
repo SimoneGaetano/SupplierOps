@@ -1,0 +1,31 @@
+# Build
+target/
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# Configurazione locale e segreti (.env non entra mai nel repository)
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+.factorypath
+*.launch
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Log e file temporanei
+*.log
+*.hprof
+

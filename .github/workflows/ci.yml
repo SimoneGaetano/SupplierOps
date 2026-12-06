@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    name: Build e test su Java 21
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 21 (temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Maven non è installato nei runner: si usa il wrapper versionato nel repository.
+      # Il chmod copre i cloni Windows in cui il bit di esecuzione può non essere stato registrato.
+      - name: Rendi eseguibile il wrapper
+        run: chmod +x ./mvnw
+
+      - name: Build e test (./mvnw -B verify)
+        run: ./mvnw -B verify

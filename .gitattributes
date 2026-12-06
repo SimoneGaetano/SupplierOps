@@ -1,0 +1,13 @@
+# Normalizza i fine di riga nel repository; gli script di shell restano LF
+# anche su Windows, altrimenti la CI (Linux) non riesce a eseguire ./mvnw.
+* text=auto
+
+*.java  text
+*.xml   text
+*.yml   text
+*.yaml  text
+*.sql   text
+*.md    text
+
+mvnw        text eol=lf
+*.cmd       text eol=crlf
