@@ -14,6 +14,10 @@ import com.supplierops.user.domain.UserRole;
  * <p>Il TTL è accorciato a 1 secondo e il clock skew a zero solo in questo contesto di test: non si
  * aspetta il quarto d'ora reale e non si accetta per errore un token scaduto grazie alla tolleranza
  * di orologio di default (60 secondi).</p>
+ *
+ * <p>Il test verifica solo il rifiuto dopo la scadenza: l'accettazione di un token fresco è coperta da
+ * {@code AuthFlowApiTest} e qui non è ripetuta, perché con TTL di 1 secondo avrebbe meno di un secondo
+ * di margine e renderebbe il test intermittente.</p>
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -27,7 +31,6 @@ class AccessTokenExpiryApiTest extends AbstractApiIntegrationTest {
     void expiredAccessTokenIsRejected() throws InterruptedException {
         createUser("buyer@example.com", UserRole.BUYER);
         String accessToken = loginAndGetAccessToken("buyer@example.com");
-        assertThat(get("/api/v1/auth/me", accessToken).status()).isEqualTo(200);
 
         Thread.sleep(1_500);
 

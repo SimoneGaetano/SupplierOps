@@ -135,6 +135,16 @@ public class SecurityConfig {
                         // ADMIN su /api/v1/users/**, altrimenti un BUYER non potrebbe usarlo.
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/password").authenticated()
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
+                        // Anagrafiche: la scrittura (creazione, modifica, cancellazione dei soli
+                        // contatti) è riservata al procurement operativo. VIEWER e ADMIN leggono
+                        // ma non scrivono: l'amministratore gestisce utenti e accessi, non i dati
+                        // di dominio. Le letture ricadono nella regola authenticated() finale.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/suppliers/**", "/api/v1/products/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/suppliers/**", "/api/v1/products/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/suppliers/**", "/api/v1/products/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

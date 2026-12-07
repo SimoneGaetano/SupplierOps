@@ -36,6 +36,15 @@ public enum ApiErrorCode {
     /** Email già registrata (anche in caso di violazione del vincolo unico). */
     EMAIL_ALREADY_EXISTS("email_already_exists"),
 
+    /** Partita IVA già presente in anagrafica, anche scritta con spazi o maiuscole diverse. */
+    SUPPLIER_VAT_ALREADY_EXISTS("supplier_vat_already_exists"),
+
+    /** SKU già presente in catalogo. */
+    PRODUCT_SKU_ALREADY_EXISTS("product_sku_already_exists"),
+
+    /** Un fornitore ha già un contatto primario e il vincolo del database impedisce il secondo. */
+    DUPLICATE_PRIMARY_CONTACT("duplicate_primary_contact"),
+
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 

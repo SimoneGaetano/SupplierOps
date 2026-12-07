@@ -46,6 +46,9 @@ public class UserController {
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */
     private static final Set<String> SORTABLE_PROPERTIES = Set.of("email", "fullName", "createdAt", "active");
 
+    /** Ordinamento applicato quando il client non passa {@code ?sort=}. */
+    private static final String DEFAULT_SORT = "email,asc";
+
     private final UserService userService;
 
     public UserController(UserService userService) {
@@ -55,8 +58,8 @@ public class UserController {
     @GetMapping
     PageResponse<UserResponse> list(@RequestParam(defaultValue = "0") int page,
                                     @RequestParam(defaultValue = "20") int size,
-                                    @RequestParam(defaultValue = "email,asc") String sort) {
-        return userService.list(PageRequests.from(page, size, sort, SORTABLE_PROPERTIES));
+                                    @RequestParam(required = false) String sort) {
+        return userService.list(PageRequests.from(page, size, sort, DEFAULT_SORT, SORTABLE_PROPERTIES));
     }
 
     @PostMapping

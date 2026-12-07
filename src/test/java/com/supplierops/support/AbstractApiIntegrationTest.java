@@ -3,6 +3,7 @@ package com.supplierops.support;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -69,12 +70,17 @@ public abstract class AbstractApiIntegrationTest {
     protected JdbcTemplate jdbcTemplate;
 
     /**
-     * Un TRUNCATE unico sulle tre tabelle evita problemi di ordine con le foreign key
-     * (compresa l'auto-referenza replaced_by_token_id).
+     * Un TRUNCATE unico su tutte le tabelle tocca l'intero schema in un solo comando: l'ordine non
+     * conta, perché PostgreSQL valida le foreign key alla fine della singola istruzione. Senza le
+     * tabelle nuove i test si influenzerebbero a vicenda (anagrafiche e contatti resterebbero tra
+     * una classe e l'altra).
      */
     @BeforeEach
     void cleanDatabase() {
-        jdbcTemplate.execute("truncate table refresh_token, user_roles, app_user");
+        jdbcTemplate.execute("""
+                truncate table refresh_token, user_roles, app_user,
+                               supplier_contact, supplier, product
+                """);
     }
 
     protected AppUser createUser(String email, UserRole... roles) {
@@ -90,6 +96,12 @@ public abstract class AbstractApiIntegrationTest {
 
     protected ApiResponse login(String email, String password) {
         return post("/api/v1/auth/login", body(Map.of("email", email, "password", password)), null);
+    }
+
+    /** Crea un utente con i ruoli indicati e ne restituisce un access token valido. */
+    protected String loginAs(String email, UserRole... roles) {
+        createUser(email, roles);
+        return loginAndGetAccessToken(email);
     }
 
     protected String loginAndGetAccessToken(String email) {
@@ -126,6 +138,11 @@ public abstract class AbstractApiIntegrationTest {
         return send(authorize(builder, bearerToken));
     }
 
+    protected ApiResponse delete(String path, String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).DELETE();
+        return send(authorize(builder, bearerToken));
+    }
+
     protected String body(Object value) {
         return JSON.writeValueAsString(value);
     }
@@ -147,7 +164,8 @@ public abstract class AbstractApiIntegrationTest {
             HttpResponse<String> response =
                     httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             return new ApiResponse(response.statusCode(),
-                    response.headers().firstValue("Content-Type").orElse(""), response.body());
+                    response.headers().firstValue("Content-Type").orElse(""),
+                    response.headers(), response.body());
         } catch (IOException exception) {
             throw new IllegalStateException("Errore di trasporto HTTP", exception);
         } catch (InterruptedException exception) {
@@ -156,8 +174,8 @@ public abstract class AbstractApiIntegrationTest {
         }
     }
 
-    /** Risposta HTTP così com'è arrivata: status, content type e corpo testuale. */
-    protected record ApiResponse(int status, String contentType, String body) {
+    /** Risposta HTTP così com'è arrivata: status, content type, header e corpo testuale. */
+    protected record ApiResponse(int status, String contentType, HttpHeaders headers, String body) {
 
         public boolean isProblemJson() {
             return contentType != null && contentType.startsWith("application/problem+json");
@@ -169,6 +187,11 @@ public abstract class AbstractApiIntegrationTest {
 
         public String code() {
             return json().get("code").asString();
+        }
+
+        /** Valore di un header di risposta (es. {@code Location}); {@code null} se assente. */
+        public String header(String name) {
+            return headers.firstValue(name).orElse(null);
         }
     }
 }

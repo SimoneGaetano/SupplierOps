@@ -5,11 +5,12 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M2 — Utenti, autenticazione e autorizzazioni.** L'applicazione espone login con
-access token JWT (15 minuti) e refresh token opaco (7 giorni, con rotazione e revoca), gestione
-utenti riservata agli amministratori, cambio password e `health`/`info` di Actuator. Lo schema è
-gestito da Flyway su PostgreSQL 18; fornitori e catalogo arrivano con M3. Il piano completo è in
-`TASK.md`.
+**Stato attuale: M3 — Fornitori e catalogo.** L'applicazione espone l'autenticazione JWT con
+refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori e le due
+anagrafiche di dominio: **fornitori** (con contatti e contatto primario) e **prodotti**, con ricerca,
+filtri e paginazione. Fornitori e prodotti non si cancellano: si disattivano. La scrittura sulle
+anagrafiche è riservata a `PROCUREMENT_MANAGER` e `BUYER`; tutti i ruoli autenticati leggono. Lo
+schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V3`). Il piano completo è in `TASK.md`.
 
 ## Stack
 
@@ -94,6 +95,19 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/refresh `
 # utenti (solo ADMIN): elenco paginato, creazione, modifica di ruoli e stato attivo
 Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,asc' `
   -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# fornitori: ricerca, filtri e paginazione (la P.IVA viene normalizzata dal server)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/suppliers `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"name":"Acme S.p.A.","vatNumber":"it 123 456 78901","email":"acquisti@acme.example","city":"Milano","countryCode":"it"}'
+
+Invoke-RestMethod 'http://localhost:8080/api/v1/suppliers?q=acme&active=true&page=0&size=20&sort=name,asc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# prodotti: filtro per unità di misura
+Invoke-RestMethod 'http://localhost:8080/api/v1/products?active=true&unitOfMeasure=PIECE' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
 | Endpoint | Chi può | Note |
@@ -104,6 +118,11 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,
 | `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
 | `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca le sessioni |
 | `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | niente reset password né cancellazione |
+| `GET /api/v1/suppliers`, `GET /api/v1/suppliers/{id}` | tutti i ruoli autenticati | lista paginata con `q` e `active`; il dettaglio include i contatti |
+| `POST /api/v1/suppliers`, `PATCH /api/v1/suppliers/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | la P.IVA è normalizzata e unica; nessun `DELETE`: si usa `active=false` |
+| `POST /api/v1/suppliers/{id}/contacts`, `PATCH …/contacts/{contactId}`, `DELETE …/contacts/{contactId}` | `PROCUREMENT_MANAGER`, `BUYER` | al più un contatto primario per fornitore; i contatti sono l'unica entità cancellabile |
+| `GET /api/v1/products`, `GET /api/v1/products/{id}` | tutti i ruoli autenticati | filtri `q`, `active`, `unitOfMeasure` |
+| `POST /api/v1/products`, `PATCH /api/v1/products/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | SKU unico; nessun `DELETE`: si usa `active=false` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
@@ -112,24 +131,28 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging. I test unitari coprono rotazione e reuse detection dei
-refresh token, generazione e hash dei token e policy della password. I test API e d'integrazione
-avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta casuale),
-quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
-altrimenti i test falliscono e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
+Esegue compilazione, test e packaging (96 test). I test unitari coprono rotazione e reuse detection dei
+refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA
+e l'invariante del contatto primario. I test API e d'integrazione avviano un container
+`postgres:18-alpine` con Testcontainers e usano HTTP reale (porta casuale), quindi attraversano
+davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**, altrimenti i test falliscono
+e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
 
 ## Struttura
 
 ```
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
-  common/{config,error,pagination,security}
+  common/{config,error,pagination,persistence,security}
   user/{domain,dto,repository,service,web}
-  supplier  catalog  rfq  offer  order  delivery  incident  report
+  supplier/{domain,dto,repository,service,web}
+  catalog/{domain,dto,repository,service,web}
+  rfq  offer  order  delivery  incident  report
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
   db/migration/V2__users_auth.sql     utenti, ruoli e refresh token
+  db/migration/V3__suppliers_catalog.sql fornitori, contatti e prodotti
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request

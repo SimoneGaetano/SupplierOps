@@ -16,7 +16,10 @@ import com.supplierops.common.error.InvalidRequestException;
  * arbitrario produce un errore del framework (o, peggio, espone dettagli interni). La dimensione
  * massima è fissata a 100 come da convenzioni API del progetto.</p>
  *
- * <p>Formato accettato per {@code sort}: {@code campo,asc} oppure {@code campo,desc}.</p>
+ * <p>Formato accettato per {@code sort}: {@code campo,asc} oppure {@code campo,desc}. Quando il
+ * parametro è assente si applica il default della risorsa ({@code defaultSort}), che deve comunque
+ * rispettare la whitelist: ogni risorsa ha un ordinamento naturale diverso (utenti per email,
+ * fornitori per nome, prodotti per SKU).</p>
  */
 public final class PageRequests {
 
@@ -25,14 +28,16 @@ public final class PageRequests {
     private PageRequests() {
     }
 
-    public static Pageable from(int page, int size, String sort, Set<String> sortableProperties) {
+    public static Pageable from(int page, int size, String sort, String defaultSort,
+                               Set<String> sortableProperties) {
         if (page < 0) {
             throw new InvalidRequestException("page", "La pagina deve essere maggiore o uguale a 0");
         }
         if (size < 1 || size > MAX_SIZE) {
             throw new InvalidRequestException("size", "La dimensione deve essere tra 1 e " + MAX_SIZE);
         }
-        String[] parts = (sort == null || sort.isBlank() ? "email,asc" : sort).split(",");
+        String requested = sort == null || sort.isBlank() ? defaultSort : sort;
+        String[] parts = requested.split(",");
         if (parts.length > 2) {
             throw new InvalidRequestException("sort", "Formato atteso: campo,asc oppure campo,desc");
         }
