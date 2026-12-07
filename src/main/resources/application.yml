@@ -31,7 +31,7 @@ spring:
   flyway:
     locations: classpath:db/migration
 
-# In M1 sono esposti soltanto health e info (nessun altro endpoint actuator).
+# In M1 erano esposti soltanto health e info (nessun altro endpoint actuator).
 management:
   endpoints:
     web:
@@ -39,9 +39,12 @@ management:
         include: health,info
   endpoint:
     health:
-      # Mostra lo stato dei singoli componenti (db, ...) nel JSON di /actuator/health.
-      # In M1 non c'è ancora sicurezza; l'esposizione dei dettagli verrà rivista in M2.
-      show-details: always
+      # La risposta pubblica di /actuator/health contiene solo lo stato complessivo:
+      # i dettagli dei componenti (db, disco, ...) restano interni.
+      show-details: never
+      # I gruppi liveness/readiness non vengono pubblicati: la risposta resta {"status":"UP"}.
+      probes:
+        enabled: false
   info:
     env:
       # Boot non espone di default le property `info.*`; le rendiamo visibili su /actuator/info.
@@ -52,6 +55,29 @@ info:
     name: SupplierOps
     description: Backend per la gestione del processo di procurement
     version: @project.version@
+
+# ---------------------------------------------------------------------
+# Sicurezza applicativa
+#
+# Il segreto JWT non ha un valore in questo file: arriva solo dalla
+# variabile d'ambiente SUPPLIEROPS_JWT_SECRET (oppure dal `.env` locale).
+# Se manca o è più corto di 32 byte l'applicazione si ferma all'avvio.
+# ---------------------------------------------------------------------
+supplierops:
+  security:
+    jwt:
+      secret: ${SUPPLIEROPS_JWT_SECRET:}
+      issuer: supplierops
+      audience: supplierops-api
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    clock-skew: 60s
+
+  # Bootstrap del primo amministratore: usato solo se il database non ha utenti.
+  bootstrap:
+    admin:
+      email: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL:}
+      password: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD:}
 
 # OpenAPI/Swagger UI: dipendenza e versione già fissate, l'esposizione avviene in M9.
 springdoc:

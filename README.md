@@ -5,13 +5,16 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M1 — Fondamenta e setup.** L'applicazione si avvia, applica le migrazioni Flyway
-su PostgreSQL 18 ed espone solo `health` e `info` di Actuator. Le funzionalità di dominio arrivano
-con M2 (utenti e accesso) e M3 (fornitori e catalogo); il piano completo è in `TASK.md`.
+**Stato attuale: M2 — Utenti, autenticazione e autorizzazioni.** L'applicazione espone login con
+access token JWT (15 minuti) e refresh token opaco (7 giorni, con rotazione e revoca), gestione
+utenti riservata agli amministratori, cambio password e `health`/`info` di Actuator. Lo schema è
+gestito da Flyway su PostgreSQL 18; fornitori e catalogo arrivano con M3. Il piano completo è in
+`TASK.md`.
 
 ## Stack
 
 - Java 21, Spring Boot 4.2.0 (Web MVC, Data JPA/Hibernate, Flyway, Actuator)
+- Spring Security 7 come resource server JWT (HS256) + Bean Validation
 - PostgreSQL 18 in Docker Compose; lo schema è gestito solo da Flyway (`ddl-auto=validate`)
 - Maven Wrapper (`mvnw`): non serve Maven installato
 - JUnit 5 + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
@@ -27,7 +30,7 @@ con M2 (utenti e accesso) e M3 (fornitori e catalogo); il piano completo è in `
 ```powershell
 # 1. configurazione locale (il file .env è escluso da Git)
 Copy-Item .env.example .env      # bash: cp .env.example .env
-#    poi sostituire POSTGRES_PASSWORD dentro .env
+#    poi impostare POSTGRES_PASSWORD e SUPPLIEROPS_JWT_SECRET dentro .env
 
 # 2. database PostgreSQL 18
 docker compose up -d
@@ -40,9 +43,16 @@ docker compose ps                # attendere lo stato "healthy"
 Invoke-RestMethod http://localhost:8080/actuator/health
 ```
 
-`GET /actuator/health` risponde `200` con `{"status":"UP"}` e il componente `db` in stato `UP`.
+`GET /actuator/health` risponde `200` con `{"status":"UP"}`: lo stato complessivo è pubblico, i
+dettagli dei componenti non vengono esposti.
 Se la porta 8080 è occupata: `.\mvnw spring-boot:run "-Dspring-boot.run.arguments=--server.port=8090"`.
 Stop del database: `docker compose down` (i dati restano nel volume); `docker compose down -v` li cancella.
+
+**Senza `SUPPLIEROPS_JWT_SECRET` (almeno 32 byte) l'applicazione non parte**: è una scelta
+deliberata, per non firmare token con un segreto debole o assente. Al primo avvio, se il database
+non contiene utenti e sono impostate `SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL` e
+`SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD`, viene creato un amministratore con password BCrypt.
+Nessuna credenziale è presente nel repository.
 
 ### Configurazione
 
@@ -53,9 +63,48 @@ Stop del database: `docker compose down` (i dati restano nel volume); `docker co
 | `POSTGRES_PASSWORD` | password del database | **nessuno**: obbligatoria in `.env` |
 | `POSTGRES_PORT` | porta esposta dall'host | `5432` |
 | `POSTGRES_HOST` | host usato dall'applicazione | `localhost` |
+| `SUPPLIEROPS_JWT_SECRET` | segreto HMAC degli access token (≥ 32 byte) | **nessuno**: l'avvio fallisce senza |
+| `SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL` | email del primo admin | vuota: nessun bootstrap |
+| `SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD` | password del primo admin (≥ 12 caratteri) | vuota: nessun bootstrap |
 
 Le variabili di ambiente hanno precedenza su `.env`; nessuna credenziale reale è nel repository
-(`.env.example` contiene solo segnaposto).
+(`.env.example` contiene solo segnaposto). Durate dei token, issuer e audience si trovano in
+`src/main/resources/application.yml` sotto `supplierops.security`.
+
+## API
+
+Tutte le API sono sotto `/api/v1` e parlano JSON. Gli errori usano il formato Problem Details
+(RFC 9457) con i campi aggiuntivi `code` e `errors[]`, anche per 401 e 403.
+
+```powershell
+# login: restituisce access token (15 minuti) e refresh token (7 giorni)
+$login = Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/login `
+  -ContentType 'application/json' `
+  -Body '{"email":"admin@example.com","password":"la-tua-password"}'
+
+# utente corrente
+Invoke-RestMethod http://localhost:8080/api/v1/auth/me `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# refresh con rotazione (il refresh token precedente smette di funzionare)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/refresh `
+  -ContentType 'application/json' `
+  -Body "{`"refreshToken`":`"$($login.refreshToken)`"}"
+
+# utenti (solo ADMIN): elenco paginato, creazione, modifica di ruoli e stato attivo
+Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,asc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+```
+
+| Endpoint | Chi può | Note |
+|---|---|---|
+| `POST /api/v1/auth/login` | pubblico | 401 indistinguibile per password errata, email inesistente o utente disattivato |
+| `POST /api/v1/auth/refresh` | pubblico | rotazione; un token già usato revoca l'intera sessione |
+| `POST /api/v1/auth/logout` | pubblico (con refresh token) | `204`, revoca la sessione |
+| `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
+| `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca le sessioni |
+| `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | niente reset password né cancellazione |
+| `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
 
@@ -63,10 +112,11 @@ Le variabili di ambiente hanno precedenza su `.env`; nessuna credenziale reale �
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging. Il test d'integrazione avvia un container
-`postgres:18-alpine` con Testcontainers, applica le migrazioni Flyway e verifica connessione e
-`schema_history`: **Docker deve essere attivo**, altrimenti il test fallisce (non viene saltato in
-silenzio). Solo i test: `.\mvnw -B test`.
+Esegue compilazione, test e packaging. I test unitari coprono rotazione e reuse detection dei
+refresh token, generazione e hash dei token e policy della password. I test API e d'integrazione
+avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta casuale),
+quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
+altrimenti i test falliscono e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
 
 ## Struttura
 
@@ -74,15 +124,17 @@ silenzio). Solo i test: `.\mvnw -B test`.
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
   common/{config,error,pagination,security}
-  user  supplier  catalog  rfq  offer  order  delivery  incident  report
+  user/{domain,dto,repository,service,web}
+  supplier  catalog  rfq  offer  order  delivery  incident  report
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
-src/test/java/com/supplierops/DatabaseIntegrationTest.java
+  db/migration/V2__users_auth.sql     utenti, ruoli e refresh token
+src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request
 ```
 
 Ogni modulo ha i sottopackage `web`, `service`, `repository`, `domain`, `dto` e non accede ai
 repository degli altri moduli. Requisiti, architettura, invarianti di dominio e roadmap sono in
-`TASK.md`; la documentazione degli endpoint arriva con OpenAPI/Swagger UI insieme alle prime API.
+`TASK.md`; la documentazione OpenAPI/Swagger UI arriva con M9.

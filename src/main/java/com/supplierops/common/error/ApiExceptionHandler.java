@@ -1,0 +1,126 @@
+package com.supplierops.common.error;
+
+import java.net.URI;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+/**
+ * Unico punto di traduzione delle eccezioni in {@code ProblemDetail}.
+ *
+ * <p>Copre gli errori applicativi ({@link ApiException}), la validazione degli input e gli errori
+ * generici del framework. I 401/403 prodotti dai filtri di sicurezza <strong>non</strong> passano
+ * da qui: sono gestiti da {@code JsonAuthenticationEntryPoint} e {@code JsonAccessDeniedHandler},
+ * ma usano le stesse funzioni di {@link ApiProblems} per mantenere il formato.</p>
+ *
+ * <p>Il messaggio di un errore 500 non contiene dettagli interni: lo stack trace va solo nei log.</p>
+ */
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(ApiException.class)
+    ProblemDetail handleApiException(ApiException exception, HttpServletRequest request) {
+        ProblemDetail problem = ApiProblems.create(exception.getStatus(), exception.getCode(),
+                exception.getMessage(), instance(request));
+        return ApiProblems.withErrors(problem, exception.getErrors());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail handleInvalidBody(MethodArgumentNotValidException exception, HttpServletRequest request) {
+        List<ApiFieldError> errors = exception.getBindingResult().getFieldErrors().stream()
+                .map(error -> new ApiFieldError(error.getField(), error.getDefaultMessage()))
+                .toList();
+        ProblemDetail problem = ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED,
+                "Richiesta non valida", instance(request));
+        return ApiProblems.withErrors(problem, errors);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    ProblemDetail handleInvalidParameters(HandlerMethodValidationException exception, HttpServletRequest request) {
+        List<ApiFieldError> errors = exception.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream()
+                        .map(error -> new ApiFieldError(result.getMethodParameter().getParameterName(),
+                                error.getDefaultMessage())))
+                .toList();
+        ProblemDetail problem = ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED,
+                "Parametri non validi", instance(request));
+        return ApiProblems.withErrors(problem, errors);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
+        ProblemDetail problem = ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED,
+                "Richiesta non valida", instance(request));
+        return ApiProblems.withErrors(problem,
+                List.of(new ApiFieldError(exception.getName(), "Valore non valido")));
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    ProblemDetail handleMissingParameter(MissingServletRequestParameterException exception,
+                                         HttpServletRequest request) {
+        ProblemDetail problem = ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED,
+                "Richiesta non valida", instance(request));
+        return ApiProblems.withErrors(problem,
+                List.of(new ApiFieldError(exception.getParameterName(), "Parametro obbligatorio")));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception, HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.MALFORMED_REQUEST,
+                "Corpo della richiesta assente o non leggibile", instance(request));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    ProblemDetail handleNoResource(NoResourceFoundException exception, HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.NOT_FOUND, ApiErrorCode.NOT_FOUND,
+                "Risorsa non trovata", instance(request));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    ProblemDetail handleMethodNotSupported(HttpRequestMethodNotSupportedException exception,
+                                           HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.METHOD_NOT_ALLOWED, ApiErrorCode.METHOD_NOT_ALLOWED,
+                "Metodo HTTP non supportato", instance(request));
+    }
+
+    /**
+     * Violazione di un vincolo del database non intercettata prima nel service (es. due creazioni
+     * concorrenti con la stessa email): il vincolo unico è l'ultima difesa, la risposta resta un 409.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail handleIntegrityViolation(DataIntegrityViolationException exception, HttpServletRequest request) {
+        LOGGER.warn("Violazione di integrità non gestita nel service: {}",
+                exception.getMostSpecificCause().getMessage());
+        return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.CONFLICT,
+                "La richiesta viola un vincolo di integrità", instance(request));
+    }
+
+    @ExceptionHandler(Exception.class)
+    ProblemDetail handleUnexpected(Exception exception, HttpServletRequest request) {
+        LOGGER.error("Errore non gestito su {} {}", request.getMethod(), request.getRequestURI(), exception);
+        return ApiProblems.create(HttpStatus.INTERNAL_SERVER_ERROR, ApiErrorCode.INTERNAL_ERROR,
+                "Errore interno", instance(request));
+    }
+
+    private static URI instance(HttpServletRequest request) {
+        return URI.create(request.getRequestURI());
+    }
+}
+

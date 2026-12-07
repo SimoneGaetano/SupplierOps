@@ -301,8 +301,14 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ---
 
-## 15. Stato iniziale e prossima azione
+## 15. Stato del progetto e prossima azione
 
-Il progetto è in fase di preparazione; non presumere che esista codice o che una milestone sia stata completata.
+Il progetto è alla **M2, completata**: applicazione Spring Boot 4.2.0 su Java 21 con PostgreSQL 18,
+migrazioni Flyway V1–V2, autenticazione con access token JWT e refresh token ruotati e revocabili,
+bootstrap sicuro dell'amministratore, gestione utenti minima riservata agli ADMIN, errori uniformi
+anche per 401/403, health/info pubblici senza dettagli. La suite di test (unitaria e API su
+PostgreSQL reale) è verde.
 
-**Prossima azione: M0**, nella chat di pianificazione.
+Lo stato aggiornato del lavoro è indicato nel `README.md`.
+
+**Prossima azione: M3 — fornitori e catalogo.**

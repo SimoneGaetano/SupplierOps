@@ -1,0 +1,174 @@
+package com.supplierops.support;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+import com.supplierops.user.domain.AppUser;
+import com.supplierops.user.domain.UserRole;
+import com.supplierops.user.repository.AppUserRepository;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Base dei test API: applicazione su porta casuale, PostgreSQL 18 reale e client HTTP JDK.
+ *
+ * <p>Le richieste passano da HTTP vero, quindi attraversano l'intera catena di filtri di sicurezza:
+ * è l'unico modo per verificare davvero che i 401/403 dei filtri siano JSON e non pagine di default.
+ * Il container è un singleton di JVM avviato nello static initializer, <strong>non</strong> gestito
+ * dal lifecycle per classe di {@code @Testcontainers}: con più classi di test un container fermato
+ * dopo la prima classe lascerebbe i contesti Spring in cache con un datasource morto. Lo stop finale
+ * lo fa Ryuk.</p>
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ExtendWith(SpringExtension.class)
+public abstract class AbstractApiIntegrationTest {
+
+    /** Stessa major di sviluppo, test e demo. */
+    @ServiceConnection
+    static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+
+    static {
+        POSTGRES.start();
+    }
+
+    protected static final String DEFAULT_PASSWORD = "password-di-test-lunga";
+    protected static final JsonMapper JSON = JsonMapper.builder().build();
+
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+
+    @Value("${local.server.port}")
+    private int port;
+
+    @Autowired
+    protected AppUserRepository userRepository;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
+
+    /**
+     * Un TRUNCATE unico sulle tre tabelle evita problemi di ordine con le foreign key
+     * (compresa l'auto-referenza replaced_by_token_id).
+     */
+    @BeforeEach
+    void cleanDatabase() {
+        jdbcTemplate.execute("truncate table refresh_token, user_roles, app_user");
+    }
+
+    protected AppUser createUser(String email, UserRole... roles) {
+        return createUser(email, true, roles);
+    }
+
+    protected AppUser createUser(String email, boolean active, UserRole... roles) {
+        AppUser user = new AppUser(email.toLowerCase(java.util.Locale.ROOT),
+                passwordEncoder.encode(DEFAULT_PASSWORD), "Utente " + email, java.util.List.of(roles));
+        user.setActive(active);
+        return userRepository.save(user);
+    }
+
+    protected ApiResponse login(String email, String password) {
+        return post("/api/v1/auth/login", body(Map.of("email", email, "password", password)), null);
+    }
+
+    protected String loginAndGetAccessToken(String email) {
+        ApiResponse response = login(email, DEFAULT_PASSWORD);
+        if (response.status() != 200) {
+            throw new IllegalStateException("Login fallito per " + email + ": " + response.body());
+        }
+        return response.json().get("accessToken").asString();
+    }
+
+    protected ApiResponse get(String path, String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path)).GET();
+        return send(authorize(builder, bearerToken));
+    }
+
+    protected ApiResponse post(String path, String jsonBody, String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        return send(authorize(builder, bearerToken));
+    }
+
+    protected ApiResponse put(String path, String jsonBody, String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        return send(authorize(builder, bearerToken));
+    }
+
+    protected ApiResponse patch(String path, String jsonBody, String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/json")
+                .method("PATCH", HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        return send(authorize(builder, bearerToken));
+    }
+
+    protected String body(Object value) {
+        return JSON.writeValueAsString(value);
+    }
+
+    protected JsonNode parse(String json) {
+        return JSON.readTree(json);
+    }
+
+    private HttpRequest.Builder authorize(HttpRequest.Builder builder, String bearerToken) {
+        return bearerToken == null ? builder : builder.header("Authorization", "Bearer " + bearerToken);
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private ApiResponse send(HttpRequest.Builder builder) {
+        try {
+            HttpResponse<String> response =
+                    httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            return new ApiResponse(response.statusCode(),
+                    response.headers().firstValue("Content-Type").orElse(""), response.body());
+        } catch (IOException exception) {
+            throw new IllegalStateException("Errore di trasporto HTTP", exception);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Richiesta HTTP interrotta", exception);
+        }
+    }
+
+    /** Risposta HTTP così com'è arrivata: status, content type e corpo testuale. */
+    protected record ApiResponse(int status, String contentType, String body) {
+
+        public boolean isProblemJson() {
+            return contentType != null && contentType.startsWith("application/problem+json");
+        }
+
+        public JsonNode json() {
+            return JSON.readTree(body);
+        }
+
+        public String code() {
+            return json().get("code").asString();
+        }
+    }
+}

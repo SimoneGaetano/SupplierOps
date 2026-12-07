@@ -66,13 +66,27 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> usersAuth = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '2'");
+
+        assertThat(usersAuth)
+                .containsEntry("version", "2")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
+
+        // Le tre tabelle di M2 esistono nel database reale.
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name in ('app_user', 'user_roles', 'refresh_token')
+                """, Integer.class)).isEqualTo(3);
 
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("1");
+        assertThat(current.getVersion().getVersion()).isEqualTo("2");
         assertThat(flyway.info().pending()).isEmpty();
     }
 }
