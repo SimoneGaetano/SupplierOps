@@ -45,6 +45,24 @@ public enum ApiErrorCode {
     /** Un fornitore ha già un contatto primario e il vincolo del database impedisce il secondo. */
     DUPLICATE_PRIMARY_CONTACT("duplicate_primary_contact"),
 
+    /** La richiesta di offerta non ammette la transizione di stato richiesta. */
+    INVALID_STATE_TRANSITION("invalid_state_transition"),
+
+    /** Righe, fornitori invitati e scadenza si modificano solo finché la richiesta è in bozza. */
+    RFQ_NOT_EDITABLE("rfq_not_editable"),
+
+    /** L'invio non è possibile: mancano le righe, i destinatari o una scadenza valida. */
+    RFQ_NOT_SENDABLE("rfq_not_sendable"),
+
+    /** Lo stesso prodotto compare due volte nella richiesta di offerta. */
+    DUPLICATE_RFQ_LINE("duplicate_rfq_line"),
+
+    /** Lo stesso fornitore compare due volte tra i destinatari della richiesta di offerta. */
+    DUPLICATE_RFQ_INVITED_SUPPLIER("duplicate_rfq_invited_supplier"),
+
+    /** Il fornitore invitato è disattivato e non può ricevere la richiesta di offerta. */
+    INACTIVE_SUPPLIER("inactive_supplier"),
+
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 

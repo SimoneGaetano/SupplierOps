@@ -5,12 +5,14 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M3 — Fornitori e catalogo.** L'applicazione espone l'autenticazione JWT con
-refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori e le due
-anagrafiche di dominio: **fornitori** (con contatti e contatto primario) e **prodotti**, con ricerca,
-filtri e paginazione. Fornitori e prodotti non si cancellano: si disattivano. La scrittura sulle
-anagrafiche è riservata a `PROCUREMENT_MANAGER` e `BUYER`; tutti i ruoli autenticati leggono. Lo
-schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V3`). Il piano completo è in `TASK.md`.
+**Stato attuale: M4 — Richieste di offerta (RFQ).** L'applicazione espone l'autenticazione JWT con
+refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
+anagrafiche di dominio (**fornitori** con contatti e **prodotti**) e le **richieste di offerta**:
+creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
+leggibile `RFQ-anno-######` generato dal server e immutabilità dopo l'invio. Fornitori e prodotti non
+si cancellano: si disattivano. La scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`; il `BUYER`
+lavora solo sulle proprie RFQ, gli altri ruoli leggono tutto. Lo schema è gestito da Flyway su
+PostgreSQL 18 (migrazioni `V1`–`V4`). Il piano completo è in `TASK.md`.
 
 ## Stack
 
@@ -108,6 +110,21 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/suppliers?q=acme&active=true&pag
 # prodotti: filtro per unità di misura
 Invoke-RestMethod 'http://localhost:8080/api/v1/products?active=true&unitOfMeasure=PIECE' `
   -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# richieste di offerta: creazione in bozza con righe e fornitori invitati
+# (il numero RFQ-anno-###### e lo stato DRAFT li assegna il server)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"title":"Viti per officina","dueDate":"2027-01-15","lines":[{"productId":"<uuid-prodotto>","quantity":20}],"suppliers":["<uuid-fornitore>"]}'
+
+# invio: richiede almeno una riga, almeno un fornitore attivo e una scadenza non passata
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid>/send `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# elenco con ricerca su numero/titolo, filtro di stato e ordinamento in whitelist
+Invoke-RestMethod 'http://localhost:8080/api/v1/rfqs?status=DRAFT&q=RFQ-2026&page=0&size=20&sort=createdAt,desc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
 | Endpoint | Chi può | Note |
@@ -123,6 +140,10 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/products?active=true&unitOfMeasu
 | `POST /api/v1/suppliers/{id}/contacts`, `PATCH …/contacts/{contactId}`, `DELETE …/contacts/{contactId}` | `PROCUREMENT_MANAGER`, `BUYER` | al più un contatto primario per fornitore; i contatti sono l'unica entità cancellabile |
 | `GET /api/v1/products`, `GET /api/v1/products/{id}` | tutti i ruoli autenticati | filtri `q`, `active`, `unitOfMeasure` |
 | `POST /api/v1/products`, `PATCH /api/v1/products/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | SKU unico; nessun `DELETE`: si usa `active=false` |
+| `GET /api/v1/rfqs`, `GET /api/v1/rfqs/{id}` | tutti i ruoli autenticati | lista paginata con `q` (numero e titolo) e `status`; il dettaglio include righe e fornitori invitati, la lista no. Il `BUYER` vede solo le proprie RFQ: quelle di un altro utente rispondono `404` |
+| `POST /api/v1/rfqs` | `PROCUREMENT_MANAGER`, `BUYER` | crea bozza, righe e invitati nella stessa transazione; `number` e `status` li assegna il server |
+| `PUT /api/v1/rfqs/{id}`, `PUT …/lines`, `PUT …/suppliers` | `PROCUREMENT_MANAGER`, `BUYER` | solo in `DRAFT`: fuori dalla bozza rispondono `409 rfq_not_editable` |
+| `POST …/send`, `POST …/close`, `POST …/cancel` | `PROCUREMENT_MANAGER`, `BUYER` | invio con righe, invitati attivi e scadenza futura; transizioni validate (`409 invalid_state_transition`) |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
@@ -131,9 +152,10 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/products?active=true&unitOfMeasu
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (96 test). I test unitari coprono rotazione e reuse detection dei
-refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA
-e l'invariante del contatto primario. I test API e d'integrazione avviano un container
+Esegue compilazione, test e packaging (125 test). I test unitari coprono rotazione e reuse detection dei
+refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA,
+l'invariante del contatto primario, la macchina a stati e il formato del numero delle richieste di
+offerta, l'escaping del termine di ricerca. I test API e d'integrazione avviano un container
 `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta casuale), quindi attraversano
 davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**, altrimenti i test falliscono
 e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
@@ -143,16 +165,18 @@ e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
 ```
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
-  common/{config,error,pagination,persistence,security}
+  common/{config,error,pagination,persistence,search,security}
   user/{domain,dto,repository,service,web}
   supplier/{domain,dto,repository,service,web}
   catalog/{domain,dto,repository,service,web}
-  rfq  offer  order  delivery  incident  report
+  rfq/{domain,dto,repository,service,web}
+  offer  order  delivery  incident  report
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
   db/migration/V2__users_auth.sql     utenti, ruoli e refresh token
   db/migration/V3__suppliers_catalog.sql fornitori, contatti e prodotti
+  db/migration/V4__rfq.sql           richieste di offerta, righe e fornitori invitati
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request

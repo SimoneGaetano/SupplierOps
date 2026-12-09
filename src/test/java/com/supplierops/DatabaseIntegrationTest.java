@@ -50,7 +50,10 @@ class DatabaseIntegrationTest {
     /** Gli insert diretti dei test non devono dipendere dall'ordine dei metodi. */
     @BeforeEach
     void cleanCatalog() {
-        jdbcTemplate.execute("truncate table supplier_contact, supplier, product");
+        jdbcTemplate.execute("""
+                truncate table rfq_line, rfq_invited_supplier, rfq,
+                               supplier_contact, supplier, product
+                """);
     }
 
     @Test
@@ -92,6 +95,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> rfq = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '4'");
+
+        assertThat(rfq)
+                .containsEntry("version", "4")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -107,10 +118,16 @@ class DatabaseIntegrationTest {
                  where table_schema = 'public' and table_name in ('supplier', 'supplier_contact', 'product')
                 """, Integer.class)).isEqualTo(3);
 
+        // E le tre tabelle delle richieste di offerta di M4.
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name in ('rfq', 'rfq_line', 'rfq_invited_supplier')
+                """, Integer.class)).isEqualTo(3);
+
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("3");
+        assertThat(current.getVersion().getVersion()).isEqualTo("4");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -189,6 +206,58 @@ class DatabaseIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void databaseEnforcesRfqNumberStatusDueDateQuantityAndUniqueness() {
+        UUID productId = insertProduct("SKU-1");
+        UUID supplierId = insertSupplier("IT11111111111");
+
+        // Il numero ha un formato fisso e non si ripete.
+        assertThatThrownBy(() -> insertRfq("2026-000001"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        UUID rfqId = insertRfq("RFQ-2026-000001");
+        assertThatThrownBy(() -> insertRfq("RFQ-2026-000001"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Lo stato appartiene all'insieme chiuso.
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                insert into rfq (id, number, title, status, created_at, updated_at)
+                values (cast(? as uuid), 'RFQ-2026-000900', 'Richiesta', 'PENDING', now(), now())
+                """, UUID.randomUUID().toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Da SENT in poi scadenza e istante di invio sono obbligatori.
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                insert into rfq (id, number, title, status, sent_at, created_at, updated_at)
+                values (cast(? as uuid), 'RFQ-2026-000901', 'Richiesta', 'SENT', now(), now(), now())
+                """, UUID.randomUUID().toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // La quantità richiesta deve essere positiva.
+        assertThatThrownBy(() -> insertRfqLine(rfqId, productId, "0"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertRfqLine(rfqId, productId, "12.5");
+
+        // Lo stesso prodotto non può comparire due volte nella stessa richiesta di offerta.
+        assertThatThrownBy(() -> insertRfqLine(rfqId, productId, "3"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Gli invitati sono univoci per coppia (richiesta, fornitore).
+        insertInvitation(rfqId, supplierId);
+        assertThatThrownBy(() -> insertInvitation(rfqId, supplierId))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Le foreign key impediscono di cancellare un prodotto o un fornitore referenziati.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from product where id = cast(? as uuid)", productId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from supplier where id = cast(? as uuid)", supplierId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from rfq where id = cast(? as uuid)", rfqId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private UUID insertSupplier(String vatNumber) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -204,5 +273,38 @@ class DatabaseIntegrationTest {
                     (id, supplier_id, full_name, email, primary_contact, created_at, updated_at)
                 values (cast(? as uuid), cast(? as uuid), 'Contatto', 'contatto@example.com', ?, now(), now())
                 """, UUID.randomUUID().toString(), supplierId.toString(), primary);
+    }
+
+    private UUID insertProduct(String sku) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into product (id, sku, name, unit_of_measure, active, created_at, updated_at)
+                values (cast(? as uuid), ?, 'Viti', 'PIECE', true, now(), now())
+                """, id.toString(), sku);
+        return id;
+    }
+
+    private UUID insertRfq(String number) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into rfq (id, number, title, status, created_at, updated_at)
+                values (cast(? as uuid), ?, 'Richiesta di offerta', 'DRAFT', now(), now())
+                """, id.toString(), number);
+        return id;
+    }
+
+    private void insertRfqLine(UUID rfqId, UUID productId, String quantity) {
+        jdbcTemplate.update("""
+                insert into rfq_line
+                    (id, rfq_id, product_id, quantity_requested, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as numeric), now(), now())
+                """, UUID.randomUUID().toString(), rfqId.toString(), productId.toString(), quantity);
+    }
+
+    private void insertInvitation(UUID rfqId, UUID supplierId) {
+        jdbcTemplate.update("""
+                insert into rfq_invited_supplier (rfq_id, supplier_id, invited_at)
+                values (cast(? as uuid), cast(? as uuid), now())
+                """, rfqId.toString(), supplierId.toString());
     }
 }

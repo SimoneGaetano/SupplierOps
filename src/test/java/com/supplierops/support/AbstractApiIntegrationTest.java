@@ -72,13 +72,14 @@ public abstract class AbstractApiIntegrationTest {
     /**
      * Un TRUNCATE unico su tutte le tabelle tocca l'intero schema in un solo comando: l'ordine non
      * conta, perché PostgreSQL valida le foreign key alla fine della singola istruzione. Senza le
-     * tabelle nuove i test si influenzerebbero a vicenda (anagrafiche e contatti resterebbero tra
-     * una classe e l'altra).
+     * tabelle nuove i test si influenzerebbero a vicenda (anagrafiche, richieste di offerta e
+     * righe resterebbero tra una classe e l'altra).
      */
     @BeforeEach
     void cleanDatabase() {
         jdbcTemplate.execute("""
                 truncate table refresh_token, user_roles, app_user,
+                               rfq_line, rfq_invited_supplier, rfq,
                                supplier_contact, supplier, product
                 """);
     }

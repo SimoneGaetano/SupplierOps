@@ -17,6 +17,9 @@ import com.supplierops.supplier.domain.Supplier;
  * (confronto case-insensitive con {@code like %valore%}), {@code active} filtra lo stato. Un
  * parametro assente — passato come {@code null} — non restringe il risultato, così non servono
  * quattro metodi diversi per le combinazioni dei filtri.</p>
+ *
+ * <p>Il termine arriva già pronto da {@code SearchTerm}, che rende letterali i caratteri jolly
+ * digitati dall'utente: {@code escape '!'} nella query è la controparte di quell'escaping.</p>
  */
 public interface SupplierRepository extends JpaRepository<Supplier, UUID> {
 
@@ -27,7 +30,7 @@ public interface SupplierRepository extends JpaRepository<Supplier, UUID> {
 
     @Query("""
             select s from Supplier s
-             where (:q is null or lower(s.name) like :q or lower(s.vatNumber) like :q)
+             where (:q is null or lower(s.name) like :q escape '!' or lower(s.vatNumber) like :q escape '!')
                and (:active is null or s.active = :active)
             """)
     Page<Supplier> search(@Param("q") String q, @Param("active") Boolean active, Pageable pageable);

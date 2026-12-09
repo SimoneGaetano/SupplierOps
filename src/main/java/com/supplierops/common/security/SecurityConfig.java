@@ -145,6 +145,14 @@ public class SecurityConfig {
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/suppliers/**", "/api/v1/products/**")
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        // Richieste di offerta: creazione, composizione, invio, chiusura e
+                        // annullamento sono operazioni di procurement. L'ambito "record propri"
+                        // del buyer non si esprime qui ma nella query del service, perché
+                        // richiede di sapere chi ha creato il documento.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/rfqs", "/api/v1/rfqs/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/rfqs", "/api/v1/rfqs/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

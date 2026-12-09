@@ -15,7 +15,9 @@ import com.supplierops.catalog.domain.UnitOfMeasure;
  * Accesso al catalogo prodotti.
  *
  * <p>Una sola query con parametri opzionali copre ricerca per testo (nome o SKU) e filtri su stato
- * e unità di misura: un parametro {@code null} non restringe il risultato.</p>
+ * e unità di misura: un parametro {@code null} non restringe il risultato. Il termine di ricerca
+ * arriva già pronto da {@code SearchTerm}, che rende letterali i caratteri jolly; {@code escape '!'}
+ * è la controparte di quell'escaping.</p>
  */
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
@@ -26,7 +28,7 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     @Query("""
             select p from Product p
-             where (:q is null or lower(p.name) like :q or lower(p.sku) like :q)
+             where (:q is null or lower(p.name) like :q escape '!' or lower(p.sku) like :q escape '!')
                and (:active is null or p.active = :active)
                and (:unitOfMeasure is null or p.unitOfMeasure = :unitOfMeasure)
             """)

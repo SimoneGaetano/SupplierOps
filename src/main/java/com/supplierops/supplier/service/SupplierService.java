@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.error.VatNumberAlreadyExistsException;
 import com.supplierops.common.pagination.PageResponse;
+import com.supplierops.common.search.SearchTerm;
 import com.supplierops.supplier.domain.Supplier;
 import com.supplierops.supplier.domain.VatNumber;
 import com.supplierops.supplier.dto.CreateSupplierRequest;
@@ -72,7 +73,7 @@ public class SupplierService {
      */
     @Transactional(readOnly = true)
     public PageResponse<SupplierResponse> list(Pageable pageable, String q, Boolean active) {
-        return PageResponse.of(supplierRepository.search(searchTerm(q), active, pageable)
+        return PageResponse.of(supplierRepository.search(SearchTerm.like(q), active, pageable)
                 .map(supplierMapper::toResponse));
     }
 
@@ -150,13 +151,5 @@ public class SupplierService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    /** Termine di ricerca per {@code like}: minuscolo e con i caratteri jolly già applicati. */
-    private static String searchTerm(String q) {
-        if (q == null || q.isBlank()) {
-            return null;
-        }
-        return "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
     }
 }

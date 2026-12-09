@@ -1,6 +1,5 @@
 package com.supplierops.catalog.service;
 
-import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -16,6 +15,7 @@ import com.supplierops.catalog.repository.ProductRepository;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.error.SkuAlreadyExistsException;
 import com.supplierops.common.pagination.PageResponse;
+import com.supplierops.common.search.SearchTerm;
 
 /**
  * Casi d'uso sul catalogo prodotti: creazione, ricerca, dettaglio e modifica.
@@ -54,7 +54,7 @@ public class ProductService {
     @Transactional(readOnly = true)
     public PageResponse<ProductResponse> list(Pageable pageable, String q, Boolean active,
                                               UnitOfMeasure unitOfMeasure) {
-        return PageResponse.of(productRepository.search(searchTerm(q), active, unitOfMeasure, pageable)
+        return PageResponse.of(productRepository.search(SearchTerm.like(q), active, unitOfMeasure, pageable)
                 .map(mapper::toResponse));
     }
 
@@ -101,12 +101,5 @@ public class ProductService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String searchTerm(String q) {
-        if (q == null || q.isBlank()) {
-            return null;
-        }
-        return "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
     }
 }
