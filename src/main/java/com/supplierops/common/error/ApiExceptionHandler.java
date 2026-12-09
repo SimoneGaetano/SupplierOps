@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -110,6 +111,22 @@ public class ApiExceptionHandler {
                 exception.getMostSpecificCause().getMessage());
         return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.CONFLICT,
                 "La richiesta viola un vincolo di integrità", instance(request));
+    }
+
+    /**
+     * Conflitto di locking ottimistico: due operazioni hanno modificato lo stesso documento quasi
+     * insieme e la seconda arriva su una versione già superata.
+     *
+     * <p>È il caso della selezione dell'offerta: la prima aggiudicazione vince, la seconda riceve
+     * un 409 e non deve ritentare alla cieca, perché il vincitore esiste già.</p>
+     */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ProblemDetail handleOptimisticLock(OptimisticLockingFailureException exception,
+                                       HttpServletRequest request) {
+        LOGGER.warn("Conflitto di versione su {} {}: {}",
+                request.getMethod(), request.getRequestURI(), exception.getMessage());
+        return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.CONFLICT,
+                "Il documento è stato modificato da un'altra operazione", instance(request));
     }
 
     @ExceptionHandler(Exception.class)

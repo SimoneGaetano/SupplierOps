@@ -153,6 +153,13 @@ public class SecurityConfig {
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/rfqs", "/api/v1/rfqs/**")
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        // Offerte: registrazione, composizione, presentazione, ritiro e selezione.
+                        // La selezione vive sotto /api/v1/rfqs/{id}/selection ed è già coperta
+                        // dalle regole qui sopra; l'ambito del buyer resta nella query del service.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/offers", "/api/v1/offers/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/offers", "/api/v1/offers/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

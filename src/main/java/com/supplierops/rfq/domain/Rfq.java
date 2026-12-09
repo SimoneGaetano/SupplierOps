@@ -14,6 +14,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * Richiesta di offerta: documento indirizzato a fornitori selezionati.
@@ -61,6 +62,17 @@ public class Rfq extends AuditableEntity {
 
     @Column(name = "awarded_at")
     private Instant awardedAt;
+
+    /**
+     * Versione per il locking ottimistico.
+     *
+     * <p>Serve alla selezione dell'offerta: se due aggiudicazioni della stessa richiesta arrivano
+     * insieme, la seconda trova la riga già modificata e fallisce con un conflitto invece di
+     * produrre un secondo vincitore. L'incremento è gestito da JPA a ogni aggiornamento.</p>
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     /** Costruttore richiesto da JPA. */
     protected Rfq() {
@@ -186,6 +198,22 @@ public class Rfq extends AuditableEntity {
         requireTransitionTo(RfqStatus.CANCELLED);
         status = RfqStatus.CANCELLED;
         cancelledAt = now;
+    }
+
+    /**
+     * Passa la richiesta a {@link RfqStatus#AWARDED} registrando il momento dell'aggiudicazione.
+     *
+     * <p>È l'unico modo di raggiungere lo stato: il service che seleziona l'offerta verifica stato,
+     * completezza e validità dell'offerta prima di chiamare questo metodo, così un rifiuto lascia
+     * il documento com'era.</p>
+     *
+     * @param now istante dell'aggiudicazione
+     * @throws InvalidStateTransitionException se la richiesta è in bozza, annullata o già aggiudicata
+     */
+    public void award(Instant now) {
+        requireTransitionTo(RfqStatus.AWARDED);
+        status = RfqStatus.AWARDED;
+        awardedAt = now;
     }
 
     /**

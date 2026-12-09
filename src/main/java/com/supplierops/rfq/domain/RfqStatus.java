@@ -7,9 +7,8 @@ package com.supplierops.rfq.domain;
  * chiede prima il permesso a {@link #canTransitionTo(RfqStatus)}, così nessuna rotta può inventare
  * un passaggio. I valori coincidono con il vincolo {@code ck_rfq_status} del database.</p>
  *
- * <p>{@code AWARDED} esiste nel modello perché lo produce la selezione dell'offerta: in questa
- * milestone nessun endpoint lo raggiunge, quindi una richiesta di offerta si ferma a {@code SENT},
- * {@code CLOSED} o {@code CANCELLED}.</p>
+ * <p>{@code AWARDED} è prodotto solo dalla selezione dell'offerta vincitrice, che avviene nella
+ * stessa transazione in cui l'offerta diventa {@code SELECTED} e le altre offerte {@code REJECTED}.</p>
  */
 public enum RfqStatus {
 

@@ -29,8 +29,6 @@ import tools.jackson.databind.JsonNode;
  */
 class RfqAccessApiTest extends AbstractApiIntegrationTest {
 
-    private static final LocalDate TODAY = LocalDate.now();
-
     private String buyerToken(String email) {
         return loginAs(email, UserRole.BUYER);
     }

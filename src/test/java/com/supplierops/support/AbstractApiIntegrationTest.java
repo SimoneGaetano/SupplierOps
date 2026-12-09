@@ -1,5 +1,7 @@
 package com.supplierops.support;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -7,6 +9,8 @@ import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -55,6 +59,18 @@ public abstract class AbstractApiIntegrationTest {
     protected static final String DEFAULT_PASSWORD = "password-di-test-lunga";
     protected static final JsonMapper JSON = JsonMapper.builder().build();
 
+    /**
+     * "Oggi" secondo l'orologio dell'<strong>applicazione</strong>, non della macchina.
+     *
+     * <p>L'applicazione legge le date di calendario con {@code LocalDate.now(clock)} e il suo
+     * {@code Clock} è {@code Clock.systemUTC()}: il suo "oggi" è la data UTC. Un test che prendesse
+     * la data dal fuso locale invece che dall'orologio dell'applicazione ragionerebbe su un giorno
+     * diverso per tutta la finestra in cui i due fusi non coincidono — in Italia fra mezzanotte e le
+     * una — e vedrebbe "ieri" dove il server vede "oggi". La costante è una sola per tutte le classi
+     * di test: così i documenti dei test e le scadenze del server parlano della stessa data.</p>
+     */
+    protected static final LocalDate TODAY = LocalDate.now(Clock.systemUTC());
+
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @Value("${local.server.port}")
@@ -79,6 +95,7 @@ public abstract class AbstractApiIntegrationTest {
     void cleanDatabase() {
         jdbcTemplate.execute("""
                 truncate table refresh_token, user_roles, app_user,
+                               offer_line, offer,
                                rfq_line, rfq_invited_supplier, rfq,
                                supplier_contact, supplier, product
                 """);
@@ -146,6 +163,22 @@ public abstract class AbstractApiIntegrationTest {
 
     protected String body(Object value) {
         return JSON.writeValueAsString(value);
+    }
+
+    /**
+     * Campo {@code detail} di un {@code ProblemDetail}, con un messaggio utile se manca.
+     *
+     * <p>Leggere il corpo di una risposta senza aver verificato che sia davvero un problema produce
+     * un {@code NullPointerException} che non dice nulla sul difetto: qui l'errore riporta status e
+     * corpo, così una risposta inattesa si riconosce subito. Va usato <strong>dopo</strong> le
+     * asserzioni su status e {@code code}.</p>
+     */
+    protected static String detailOf(ApiResponse response) {
+        JsonNode detail = response.json().get("detail");
+        assertThat(detail)
+                .as("campo 'detail' assente nella risposta %s: %s", response.status(), response.body())
+                .isNotNull();
+        return detail.asString();
     }
 
     protected JsonNode parse(String json) {

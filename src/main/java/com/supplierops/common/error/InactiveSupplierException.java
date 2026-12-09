@@ -14,4 +14,17 @@ public class InactiveSupplierException extends ApiException {
         super(HttpStatus.CONFLICT, ApiErrorCode.INACTIVE_SUPPLIER,
                 "Il fornitore " + supplierName + " è disattivato e non può essere invitato");
     }
+
+    /**
+     * Variante per le azioni successive all'invito, dove il fornitore non viene invitato ma non può
+     * comunque presentare offerte né essere selezionato.
+     *
+     * @param supplierName nome del fornitore disattivato
+     * @param operation conseguenza dell'azione rifiutata, già formulata (es. "non può presentare
+     *     nuove offerte")
+     */
+    public InactiveSupplierException(String supplierName, String operation) {
+        super(HttpStatus.CONFLICT, ApiErrorCode.INACTIVE_SUPPLIER,
+                "Il fornitore " + supplierName + " è disattivato e " + operation);
+    }
 }

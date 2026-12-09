@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -24,8 +25,10 @@ import com.supplierops.common.error.RfqNotSendableException;
 import com.supplierops.common.pagination.PageResponse;
 import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.CurrentActor;
+import com.supplierops.common.security.RecordScope;
 import com.supplierops.rfq.domain.Rfq;
 import com.supplierops.rfq.domain.RfqInvitedSupplier;
+import com.supplierops.rfq.domain.RfqInvitedSupplierId;
 import com.supplierops.rfq.domain.RfqLine;
 import com.supplierops.rfq.domain.RfqNumber;
 import com.supplierops.rfq.domain.RfqStatus;
@@ -41,7 +44,6 @@ import com.supplierops.rfq.repository.RfqLineRepository;
 import com.supplierops.rfq.repository.RfqRepository;
 import com.supplierops.supplier.domain.Supplier;
 import com.supplierops.supplier.service.SupplierService;
-import com.supplierops.user.domain.UserRole;
 
 /**
  * Casi d'uso sulle richieste di offerta: creazione in bozza, composizione, invio, chiusura e
@@ -133,13 +135,13 @@ public class RfqService {
 
     @Transactional(readOnly = true)
     public RfqDetailResponse get(UUID rfqId, CurrentActor actor) {
-        return detail(findForActor(rfqId, actor));
+        return detail(requireForActor(rfqId, actor));
     }
 
     /** Sostituisce l'intestazione della bozza; fuori dalla bozza la modifica è rifiutata. */
     @Transactional
     public RfqDetailResponse update(UUID rfqId, UpdateRfqRequest request, CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.changeTitle(request.title().trim());
         rfq.changeDescription(textOrNull(request.description()));
         rfq.changeDueDate(request.dueDate());
@@ -155,7 +157,7 @@ public class RfqService {
     @Transactional
     public RfqDetailResponse replaceLines(UUID rfqId, ReplaceRfqLinesRequest request,
                                           CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.requireEditable();
         Map<UUID, Product> products = resolveProducts(request.lines());
 
@@ -174,7 +176,7 @@ public class RfqService {
     @Transactional
     public RfqDetailResponse replaceSuppliers(UUID rfqId, ReplaceRfqSuppliersRequest request,
                                               CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.requireEditable();
         List<Supplier> suppliers = resolveSuppliers(request.suppliers());
 
@@ -193,7 +195,7 @@ public class RfqService {
      */
     @Transactional
     public RfqDetailResponse send(UUID rfqId, CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.requireTransitionTo(RfqStatus.SENT);
 
         if (lineRepository.findDetailedByRfqId(rfqId).isEmpty()) {
@@ -218,7 +220,7 @@ public class RfqService {
     /** Chiude la raccolta delle risposte: ammesso solo da inviata. */
     @Transactional
     public RfqDetailResponse close(UUID rfqId, CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.close(Instant.now(clock));
         return detail(rfq);
     }
@@ -226,7 +228,7 @@ public class RfqService {
     /** Annulla la richiesta da bozza, inviata o chiusa; annullata e aggiudicata sono terminali. */
     @Transactional
     public RfqDetailResponse cancel(UUID rfqId, CurrentActor actor) {
-        Rfq rfq = findForActor(rfqId, actor);
+        Rfq rfq = requireForActor(rfqId, actor);
         rfq.cancel(Instant.now(clock));
         return detail(rfq);
     }
@@ -236,24 +238,52 @@ public class RfqService {
      *
      * <p>Un identificativo di un altro utente produce lo stesso 404 di un identificativo
      * inesistente: rispondere 403 direbbe che il record esiste.</p>
+     *
+     * <p>È pubblico perché è il modo con cui gli altri moduli (le offerte, e in seguito gli ordini)
+     * accedono al documento: un modulo non usa i repository di un altro, passa dai suoi casi d'uso.
+     * L'entità resta gestita nella stessa transazione, quindi le modifiche fatte dal chiamante
+     * vengono salvate insieme alle sue.</p>
      */
-    private Rfq findForActor(UUID rfqId, CurrentActor actor) {
-        return rfqRepository.findForActor(rfqId, ownerScope(actor))
+    public Rfq requireForActor(UUID rfqId, CurrentActor actor) {
+        return rfqRepository.findForActor(rfqId, RecordScope.ownerId(actor))
                 .orElseThrow(() -> new ResourceNotFoundException("Richiesta di offerta non trovata"));
+    }
+
+    /** Righe della richiesta con il prodotto già caricato: base del confronto delle offerte. */
+    @Transactional(readOnly = true)
+    public List<RfqLine> linesOf(UUID rfqId) {
+        return lineRepository.findDetailedByRfqId(rfqId);
+    }
+
+    /**
+     * Riga per identificativo, senza vincolo di ambito: serve al chiamante per distinguere una riga
+     * inesistente da una riga di un'altra richiesta di offerta.
+     */
+    @Transactional(readOnly = true)
+    public Optional<RfqLine> findLine(UUID lineId) {
+        return lineRepository.findById(lineId);
+    }
+
+    /** Dice se il fornitore è fra i destinatari della richiesta: solo chi è invitato può rispondere. */
+    @Transactional(readOnly = true)
+    public boolean isInvited(UUID rfqId, UUID supplierId) {
+        return invitedSupplierRepository.existsById(new RfqInvitedSupplierId(rfqId, supplierId));
+    }
+
+    /** Dettaglio del documento, per chi deve restituirlo dopo averlo modificato. */
+    @Transactional(readOnly = true)
+    public RfqDetailResponse detailOf(Rfq rfq) {
+        return detail(rfq);
     }
 
     /**
      * Filtro di ambito da passare alla query: {@code null} significa "tutte".
      *
-     * <p>Il buyer operativo vede e modifica solo ciò che ha creato. Procurement manager,
-     * amministratore e viewer hanno visibilità completa; un utente che somma al ruolo di buyer un
-     * ruolo con visibilità completa ricade in quella più ampia.</p>
+     * <p>La regola è condivisa con gli altri moduli transazionali e vive in
+     * {@link RecordScope}.</p>
      */
     private static UUID ownerScope(CurrentActor actor) {
-        boolean globalVisibility = actor.hasRole(UserRole.PROCUREMENT_MANAGER.name())
-                || actor.hasRole(UserRole.ADMIN.name())
-                || actor.hasRole(UserRole.VIEWER.name());
-        return actor.hasRole(UserRole.BUYER.name()) && !globalVisibility ? actor.id() : null;
+        return RecordScope.ownerId(actor);
     }
 
     /** Dettaglio con righe e destinatari: due query mirate, nessun caricamento per riga. */

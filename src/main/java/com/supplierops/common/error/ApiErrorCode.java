@@ -63,6 +63,27 @@ public enum ApiErrorCode {
     /** Il fornitore invitato è disattivato e non può ricevere la richiesta di offerta. */
     INACTIVE_SUPPLIER("inactive_supplier"),
 
+    /** Il fornitore indicato non è fra i destinatari della richiesta di offerta. */
+    SUPPLIER_NOT_INVITED("supplier_not_invited"),
+
+    /** Il fornitore ha già un'offerta per questa richiesta di offerta. */
+    OFFER_ALREADY_EXISTS("offer_already_exists"),
+
+    /** Righe, nota e validità si modificano solo mentre l'offerta è una bozza. */
+    OFFER_NOT_EDITABLE("offer_not_editable"),
+
+    /** L'offerta non copre tutte le righe della richiesta o le manca la validità. */
+    OFFER_INCOMPLETE("offer_incomplete"),
+
+    /** L'offerta è scaduta: non si presenta e non si seleziona. */
+    OFFER_EXPIRED("offer_expired"),
+
+    /** La richiesta di offerta non è in uno stato o in un tempo in cui accetta risposte. */
+    RFQ_NOT_ACCEPTING_OFFERS("rfq_not_accepting_offers"),
+
+    /** La stessa riga della richiesta è quotata due volte nella stessa offerta. */
+    DUPLICATE_OFFER_LINE("duplicate_offer_line"),
+
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 

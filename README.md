@@ -5,14 +5,20 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M4 — Richieste di offerta (RFQ).** L'applicazione espone l'autenticazione JWT con
-refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
-anagrafiche di dominio (**fornitori** con contatti e **prodotti**) e le **richieste di offerta**:
-creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
-leggibile `RFQ-anno-######` generato dal server e immutabilità dopo l'invio. Fornitori e prodotti non
-si cancellano: si disattivano. La scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`; il `BUYER`
-lavora solo sulle proprie RFQ, gli altri ruoli leggono tutto. Lo schema è gestito da Flyway su
-PostgreSQL 18 (migrazioni `V1`–`V4`). Il piano completo è in `TASK.md`.
+**Stato attuale: M5 — Offerte, confronto e selezione.** L'applicazione espone l'autenticazione JWT
+con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
+anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
+(creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
+leggibile `RFQ-anno-######`) e le **offerte dei fornitori**: registrazione per conto di un fornitore
+invitato, righe con prezzo unitario e tempi di consegna, presentazione con validità obbligatoria,
+ritiro, **confronto** delle offerte in una matrice ordinata per fornitore (nessuna classifica) e
+**selezione della vincitrice**, che in un'unica transazione porta la richiesta ad `AWARDED`,
+l'offerta a `SELECTED` e le altre a `REJECTED`. I totali non sono memorizzati: si calcolano in
+lettura dal prezzo e dalla quantità della richiesta. Fornitori e prodotti non si cancellano: si
+disattivano; le offerte non si cancellano: si ritirano. La scrittura è riservata a
+`PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti; `VIEWER` e `ADMIN`
+leggono tutto. Lo schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V5`). Il piano
+completo è in `TASK.md`.
 
 ## Stack
 
@@ -125,6 +131,33 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid>/send `
 # elenco con ricerca su numero/titolo, filtro di stato e ordinamento in whitelist
 Invoke-RestMethod 'http://localhost:8080/api/v1/rfqs?status=DRAFT&q=RFQ-2026&page=0&size=20&sort=createdAt,desc' `
   -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# offerte: registrazione per conto di un fornitore invitato (lo stato DRAFT lo assegna il server)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid-rfq>/offers `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"supplierId":"<uuid-fornitore>","validUntil":"2027-02-28"}'
+
+# righe d'offerta: prezzo unitario (4 decimali) e tempi per ogni riga della richiesta
+# (la quantità NON si invia: viene dalla riga della richiesta)
+Invoke-RestMethod -Method Put http://localhost:8080/api/v1/offers/<uuid-offerta>/lines `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"lines":[{"rfqLineId":"<uuid-riga-rfq>","unitPrice":12.3456,"leadTimeDays":3}]}'
+
+# presentazione (richiede tutte le righe e una validità non passata) e ritiro
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/offers/<uuid-offerta>/submit `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# confronto: matrice per riga della richiesta, offerte ordinate per nome del fornitore
+Invoke-RestMethod http://localhost:8080/api/v1/rfqs/<uuid-rfq>/offers/comparison `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# selezione della vincitrice: richiesta AWARDED, offerta SELECTED, le altre REJECTED
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid-rfq>/selection `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"offerId":"<uuid-offerta>"}'
 ```
 
 | Endpoint | Chi può | Note |
@@ -144,6 +177,11 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/rfqs?status=DRAFT&q=RFQ-2026&pag
 | `POST /api/v1/rfqs` | `PROCUREMENT_MANAGER`, `BUYER` | crea bozza, righe e invitati nella stessa transazione; `number` e `status` li assegna il server |
 | `PUT /api/v1/rfqs/{id}`, `PUT …/lines`, `PUT …/suppliers` | `PROCUREMENT_MANAGER`, `BUYER` | solo in `DRAFT`: fuori dalla bozza rispondono `409 rfq_not_editable` |
 | `POST …/send`, `POST …/close`, `POST …/cancel` | `PROCUREMENT_MANAGER`, `BUYER` | invio con righe, invitati attivi e scadenza futura; transizioni validate (`409 invalid_state_transition`) |
+| `POST /api/v1/rfqs/{id}/offers`, `GET /api/v1/rfqs/{id}/offers` | scrittura: `PROCUREMENT_MANAGER`, `BUYER`; lettura: tutti | registra l'offerta di un fornitore **invitato e attivo** (`409 supplier_not_invited`, `409 inactive_supplier`, `409 offer_already_exists`, `409 rfq_not_accepting_offers`); la lista è leggera (fornitore, stato, totale, valuta, validità) |
+| `GET /api/v1/rfqs/{id}/offers/comparison` | tutti i ruoli autenticati | matrice per riga della richiesta con quantità, prezzo unitario, tempi e totali; ordine per fornitore, **nessuna classifica**; solo offerte presentate, selezionate o rifiutate |
+| `GET /api/v1/offers/{id}`, `PUT /api/v1/offers/{id}`, `PUT …/lines` | dettaglio: tutti; scrittura: `PROCUREMENT_MANAGER`, `BUYER` | dettaglio con righe e totale calcolato; nota, validità e righe si modificano solo in `DRAFT` (`409 offer_not_editable`) |
+| `POST …/offers/{id}/submit`, `POST …/offers/{id}/withdraw` | `PROCUREMENT_MANAGER`, `BUYER` | presentazione con copertura completa, validità non passata e RFQ aperta; ritiro prima dell'aggiudicazione. Nessun `DELETE`: l'offerta si ritira |
+| `POST /api/v1/rfqs/{id}/selection` | `PROCUREMENT_MANAGER`, `BUYER` proprietario | aggiudica la richiesta all'offerta indicata: `AWARDED` + `SELECTED` + le altre `REJECTED` in un'unica transazione; offerta scaduta `409 offer_expired`, doppia selezione `409` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
@@ -152,13 +190,19 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/rfqs?status=DRAFT&q=RFQ-2026&pag
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (125 test). I test unitari coprono rotazione e reuse detection dei
+Esegue compilazione, test e packaging (152 test). I test unitari coprono rotazione e reuse detection dei
 refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA,
 l'invariante del contatto primario, la macchina a stati e il formato del numero delle richieste di
-offerta, l'escaping del termine di ricerca. I test API e d'integrazione avviano un container
-`postgres:18-alpine` con Testcontainers e usano HTTP reale (porta casuale), quindi attraversano
-davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**, altrimenti i test falliscono
-e non vengono saltati in silenzio. Solo i test: `.\mvnw -B test`.
+offerta, la macchina a stati dell'offerta, il calcolo degli importi (arrotondamento `HALF_UP` a due
+decimali e totale come somma delle righe), l'escaping del termine di ricerca. I test API e
+d'integrazione avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
+casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
+altrimenti i test falliscono e non vengono saltati in silenzio. Il ciclo delle offerte è coperto anche
+da un **test di concorrenza**: due selezioni simultanee della stessa richiesta devono produrre un solo
+vincitore (verificato sul database, non solo sui codici di risposta), senza `Thread.sleep`. I test che
+ragionano sulle scadenze usano la data **UTC** dell'applicazione, non quella del fuso locale: la suite
+resta verde anche fra mezzanotte e l'una, quando i due fusi sono in giorni diversi. Solo i test:
+`.\mvnw -B test`.
 
 ## Struttura
 
@@ -170,13 +214,15 @@ src/main/java/com/supplierops
   supplier/{domain,dto,repository,service,web}
   catalog/{domain,dto,repository,service,web}
   rfq/{domain,dto,repository,service,web}
-  offer  order  delivery  incident  report
+  offer/{domain,dto,repository,service,web}
+  order  delivery  incident  report
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
   db/migration/V2__users_auth.sql     utenti, ruoli e refresh token
   db/migration/V3__suppliers_catalog.sql fornitori, contatti e prodotti
   db/migration/V4__rfq.sql           richieste di offerta, righe e fornitori invitati
+  db/migration/V5__offers.sql        offerte, righe d'offerta e selezione unica
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request

@@ -36,8 +36,7 @@ public record CreateRfqRequest(
         LocalDate dueDate,
 
         @NotEmpty(message = "La richiesta di offerta deve avere almeno una riga")
-        @Valid
-        List<RfqLineRequest> lines,
+        List<@Valid RfqLineRequest> lines,
 
         List<UUID> suppliers) {
 }

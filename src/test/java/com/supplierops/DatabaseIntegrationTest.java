@@ -51,7 +51,8 @@ class DatabaseIntegrationTest {
     @BeforeEach
     void cleanCatalog() {
         jdbcTemplate.execute("""
-                truncate table rfq_line, rfq_invited_supplier, rfq,
+                truncate table offer_line, offer,
+                               rfq_line, rfq_invited_supplier, rfq,
                                supplier_contact, supplier, product
                 """);
     }
@@ -103,6 +104,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> offers = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '5'");
+
+        assertThat(offers)
+                .containsEntry("version", "5")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -124,10 +133,16 @@ class DatabaseIntegrationTest {
                  where table_schema = 'public' and table_name in ('rfq', 'rfq_line', 'rfq_invited_supplier')
                 """, Integer.class)).isEqualTo(3);
 
+        // E le due tabelle delle offerte di M5.
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name in ('offer', 'offer_line')
+                """, Integer.class)).isEqualTo(2);
+
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("4");
+        assertThat(current.getVersion().getVersion()).isEqualTo("5");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -258,6 +273,68 @@ class DatabaseIntegrationTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void databaseEnforcesOfferRulesAndASingleSelectedOfferPerRfq() {
+        UUID productId = insertProduct("SKU-1");
+        UUID supplierId = insertSupplier("IT11111111111");
+        UUID otherSupplierId = insertSupplier("IT22222222222");
+        UUID thirdSupplierId = insertSupplier("IT33333333333");
+        UUID rfqId = insertRfq("RFQ-2026-000001");
+        UUID rfqLineId = insertRfqLineReturningId(rfqId, productId, "12.5");
+
+        // Stato e valuta appartengono a insiemi chiusi.
+        assertThatThrownBy(() -> insertOffer(rfqId, supplierId, "WON", "EUR"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOffer(rfqId, supplierId, "DRAFT", "EURO"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Un fornitore risponde una volta sola a una richiesta di offerta.
+        UUID offerId = insertOffer(rfqId, supplierId, "DRAFT", "EUR");
+        assertThatThrownBy(() -> insertOffer(rfqId, supplierId, "DRAFT", "EUR"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Prezzo positivo, giorni di consegna non negativi, riga quotata una volta sola.
+        assertThatThrownBy(() -> insertOfferLine(offerId, rfqLineId, "0", 3))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOfferLine(offerId, rfqLineId, "10", -1))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        insertOfferLine(offerId, rfqLineId, "12.3456", 3);
+        assertThatThrownBy(() -> insertOfferLine(offerId, rfqLineId, "1", 0))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Indice unico parziale: una sola offerta selezionata per richiesta di offerta.
+        UUID selectedId = insertOffer(rfqId, otherSupplierId, "SUBMITTED", "EUR");
+        jdbcTemplate.update("""
+                update offer set status = 'SELECTED', selected_at = now()
+                 where id = cast(? as uuid)
+                """, selectedId.toString());
+        UUID secondId = insertOffer(rfqId, thirdSupplierId, "SUBMITTED", "EUR");
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update offer set status = 'SELECTED', selected_at = now()
+                 where id = cast(? as uuid)
+                """, secondId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        String indexDefinition = jdbcTemplate.queryForObject("""
+                select indexdef from pg_indexes
+                 where schemaname = 'public' and indexname = 'uq_offer_selected_per_rfq'
+                """, String.class);
+        assertThat(indexDefinition).contains("UNIQUE", "rfq_id", "WHERE");
+
+        // Le foreign key impediscono di cancellare offerte con righe e righe di richiesta quotate.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from offer where id = cast(? as uuid)", offerId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from rfq_line where id = cast(? as uuid)", rfqLineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Il contatore di versione della richiesta nasce a zero e serve al locking ottimistico.
+        assertThat(jdbcTemplate.queryForObject(
+                "select version from rfq where id = cast(? as uuid)", Long.class, rfqId.toString()))
+                .isZero();
+    }
+
     private UUID insertSupplier(String vatNumber) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -306,5 +383,38 @@ class DatabaseIntegrationTest {
                 insert into rfq_invited_supplier (rfq_id, supplier_id, invited_at)
                 values (cast(? as uuid), cast(? as uuid), now())
                 """, rfqId.toString(), supplierId.toString());
+    }
+
+    private UUID insertRfqLineReturningId(UUID rfqId, UUID productId, String quantity) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into rfq_line
+                    (id, rfq_id, product_id, quantity_requested, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as numeric), now(), now())
+                """, id.toString(), rfqId.toString(), productId.toString(), quantity);
+        return id;
+    }
+
+    /** Offerta completa delle colonne obbligatorie dai vincoli: validità e istante di invio. */
+    private UUID insertOffer(UUID rfqId, UUID supplierId, String status, String currency) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into offer
+                    (id, rfq_id, supplier_id, status, currency, valid_until, submitted_at,
+                     created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), ?, ?,
+                        current_date, now(), now(), now())
+                """, id.toString(), rfqId.toString(), supplierId.toString(), status, currency);
+        return id;
+    }
+
+    private void insertOfferLine(UUID offerId, UUID rfqLineId, String unitPrice, int leadTimeDays) {
+        jdbcTemplate.update("""
+                insert into offer_line
+                    (id, offer_id, rfq_line_id, unit_price, lead_time_days, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as numeric), ?,
+                        now(), now())
+                """, UUID.randomUUID().toString(), offerId.toString(), rfqLineId.toString(),
+                unitPrice, leadTimeDays);
     }
 }

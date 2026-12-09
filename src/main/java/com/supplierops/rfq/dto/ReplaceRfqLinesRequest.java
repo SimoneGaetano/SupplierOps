@@ -14,6 +14,5 @@ import jakarta.validation.constraints.NotNull;
  */
 public record ReplaceRfqLinesRequest(
         @NotNull(message = "L'elenco delle righe è obbligatorio")
-        @Valid
-        List<RfqLineRequest> lines) {
+        List<@Valid RfqLineRequest> lines) {
 }

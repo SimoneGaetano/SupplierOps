@@ -26,8 +26,6 @@ import tools.jackson.databind.JsonNode;
  */
 class RfqApiTest extends AbstractApiIntegrationTest {
 
-    private static final LocalDate TODAY = LocalDate.now();
-
     private String buyerToken() {
         return loginAs("buyer@example.com", UserRole.BUYER);
     }
@@ -237,6 +235,23 @@ class RfqApiTest extends AbstractApiIntegrationTest {
         assertThat(skus(after)).containsExactly("SKU-001");
         assertThat(supplierNames(after)).containsExactly("Alfa");
         assertThat(count("rfq_line")).isEqualTo(1);
+    }
+
+    @Test
+    void sendAcceptsADueDateOfToday() {
+        String token = buyerToken();
+        String productId = createProduct(token, "SKU-001", "Viti M6");
+        String supplierId = createSupplier(token, "Alfa", "IT11111111111");
+
+        // Il confine: "scaduta" significa strettamente prima di oggi, quindi oggi è ancora inviabile.
+        String rfqId = createRfq(token, "Scade oggi", TODAY, List.of(line(productId, "1")),
+                List.of(supplierId));
+        ApiResponse sent = post("/api/v1/rfqs/" + rfqId + "/send", "", token);
+
+        assertThat(sent.status()).isEqualTo(200);
+        assertThat(sent.json().get("status").asString()).isEqualTo("SENT");
+        assertThat(sent.json().get("dueDate").asString()).isEqualTo(TODAY.toString());
+        assertThat(sent.json().get("sentAt").asString()).isNotBlank();
     }
 
     @Test

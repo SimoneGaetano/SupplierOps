@@ -73,6 +73,11 @@ supplierops:
     refresh-token-ttl: 7d
     clock-skew: 60s
 
+  # Offerte: la valuta è una sola e non esiste conversione. Un'offerta in un'altra
+  # valuta viene rifiutata, non convertita.
+  offer:
+    currency: EUR
+
   # Bootstrap del primo amministratore: usato solo se il database non ha utenti.
   bootstrap:
     admin:
