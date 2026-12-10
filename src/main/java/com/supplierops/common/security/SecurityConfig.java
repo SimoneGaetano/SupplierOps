@@ -160,6 +160,19 @@ public class SecurityConfig {
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/offers", "/api/v1/offers/**")
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        // Ordini: approvazione e rifiuto sono atti di supervisione e spettano al
+                        // solo procurement manager, anche quando l'ordine l'ha creato un altro
+                        // manager. Creazione, invio in approvazione e annullamento sono operazioni
+                        // di procurement. Il divieto di approvare il proprio ordine non è
+                        // esprimibile qui: richiede di sapere chi ha creato l'ordine, quindi vive
+                        // nel service.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders/*/approve",
+                                "/api/v1/orders/*/reject")
+                        .hasRole("PROCUREMENT_MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/orders", "/api/v1/orders/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/orders/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

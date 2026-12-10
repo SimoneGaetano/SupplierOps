@@ -5,20 +5,25 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M5 — Offerte, confronto e selezione.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M6 — Ordini e approvazione.** L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
-leggibile `RFQ-anno-######`) e le **offerte dei fornitori**: registrazione per conto di un fornitore
+leggibile `RFQ-anno-######`), le **offerte dei fornitori** (registrazione per conto di un fornitore
 invitato, righe con prezzo unitario e tempi di consegna, presentazione con validità obbligatoria,
-ritiro, **confronto** delle offerte in una matrice ordinata per fornitore (nessuna classifica) e
-**selezione della vincitrice**, che in un'unica transazione porta la richiesta ad `AWARDED`,
-l'offerta a `SELECTED` e le altre a `REJECTED`. I totali non sono memorizzati: si calcolano in
-lettura dal prezzo e dalla quantità della richiesta. Fornitori e prodotti non si cancellano: si
-disattivano; le offerte non si cancellano: si ritirano. La scrittura è riservata a
-`PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti; `VIEWER` e `ADMIN`
-leggono tutto. Lo schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V5`). Il piano
-completo è in `TASK.md`.
+ritiro, **confronto** delle offerte in una matrice ordinata per fornitore e **selezione della
+vincitrice**) e gli **ordini d'acquisto**: creazione manuale da un'offerta selezionata, numero
+leggibile `PO-anno-######`, **snapshot immutabile** di descrizione, unità di misura e prezzo nelle
+righe, totali calcolati dal server e memorizzati, ciclo `DRAFT → PENDING_APPROVAL →
+APPROVED | REJECTED` con annullamento e approvazione a un solo livello riservata a un
+`PROCUREMENT_MANAGER` **diverso da chi ha creato l'ordine**. Le quantità ricevute nascono a zero e
+restano tali: le consegne arrivano nella milestone successiva. I totali delle offerte non sono
+memorizzati (si calcolano in lettura), quelli degli ordini sì e vengono riverificati prima
+dell'approvazione. Fornitori e prodotti non si cancellano: si disattivano; offerte e ordini non si
+cancellano: si ritirano o si annullano. La scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`,
+con il `BUYER` limitato ai propri documenti; `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo
+schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V6`). Il piano completo è in
+`TASK.md`.
 
 ## Stack
 
@@ -158,6 +163,34 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid-rfq>/sele
   -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
   -ContentType 'application/json' `
   -Body '{"offerId":"<uuid-offerta>"}'
+
+# ordini: creazione manuale dall'offerta selezionata
+# (numero PO-anno-######, stato DRAFT, righe e totali li assegna il server)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/orders `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"offerId":"<uuid-offerta-selezionata>"}'
+
+# elenco: ricerca su numero e fornitore, filtro di stato, ordinamento in whitelist
+Invoke-RestMethod 'http://localhost:8080/api/v1/orders?status=PENDING_APPROVAL&q=PO-2026&page=0&size=20&sort=createdAt,desc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# invio in approvazione; poi approvazione o rifiuto con la motivazione
+# (serve un PROCUREMENT_MANAGER diverso da chi ha creato l'ordine)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/orders/<uuid-ordine>/submit `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/orders/<uuid-ordine>/approve `
+  -Headers @{ Authorization = "Bearer $($managerToken)" }
+
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/orders/<uuid-ordine>/reject `
+  -Headers @{ Authorization = "Bearer $($managerToken)" } `
+  -ContentType 'application/json' `
+  -Body '{"reason":"Prezzo fuori mercato"}'
+
+# annullamento: da DRAFT, PENDING_APPROVAL o APPROVED
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/orders/<uuid-ordine>/cancel `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
 | Endpoint | Chi può | Note |
@@ -182,6 +215,11 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid-rfq>/sele
 | `GET /api/v1/offers/{id}`, `PUT /api/v1/offers/{id}`, `PUT …/lines` | dettaglio: tutti; scrittura: `PROCUREMENT_MANAGER`, `BUYER` | dettaglio con righe e totale calcolato; nota, validità e righe si modificano solo in `DRAFT` (`409 offer_not_editable`) |
 | `POST …/offers/{id}/submit`, `POST …/offers/{id}/withdraw` | `PROCUREMENT_MANAGER`, `BUYER` | presentazione con copertura completa, validità non passata e RFQ aperta; ritiro prima dell'aggiudicazione. Nessun `DELETE`: l'offerta si ritira |
 | `POST /api/v1/rfqs/{id}/selection` | `PROCUREMENT_MANAGER`, `BUYER` proprietario | aggiudica la richiesta all'offerta indicata: `AWARDED` + `SELECTED` + le altre `REJECTED` in un'unica transazione; offerta scaduta `409 offer_expired`, doppia selezione `409` |
+| `GET /api/v1/orders`, `GET /api/v1/orders/{id}` | tutti i ruoli autenticati | lista leggera (numero, fornitore, stato, totale, data) con `q` su numero e fornitore e filtro `status`; il dettaglio include le righe con lo snapshot. Il `BUYER` vede solo i propri ordini: quelli di un altro utente rispondono `404` |
+| `POST /api/v1/orders` | `PROCUREMENT_MANAGER`, `BUYER` | crea l'ordine da un'offerta `SELECTED`: numero, stato, righe e totali li assegna il server (`409 offer_not_selected`, `409 order_already_exists`); `subtotal` e `totalAmount` inviati dal client sono ignorati |
+| `POST /api/v1/orders/{id}/submit` | `PROCUREMENT_MANAGER`, `BUYER` | `DRAFT` → `PENDING_APPROVAL`; richiede righe e totali coerenti (`409 order_not_submittable`, `409 order_totals_mismatch`), altrimenti `409 invalid_state_transition` |
+| `POST /api/v1/orders/{id}/approve`, `POST /api/v1/orders/{id}/reject` | solo `PROCUREMENT_MANAGER` | approvazione a un solo livello: chi ha creato l'ordine non può approvarlo (`409 self_approval_forbidden`); il rifiuto richiede una motivazione (`400 rejection_reason_required`); stato diverso da `PENDING_APPROVAL` → `409` |
+| `POST /api/v1/orders/{id}/cancel` | `PROCUREMENT_MANAGER`, `BUYER` | da `DRAFT`, `PENDING_APPROVAL` o `APPROVED`; da `REJECTED` o `CANCELLED` → `409`. Un ordine annullato non è più modificabile e resta leggibile |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
@@ -190,16 +228,20 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/rfqs/<uuid-rfq>/sele
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (152 test). I test unitari coprono rotazione e reuse detection dei
+Esegue compilazione, test e packaging (179 test). I test unitari coprono rotazione e reuse detection dei
 refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA,
 l'invariante del contatto primario, la macchina a stati e il formato del numero delle richieste di
 offerta, la macchina a stati dell'offerta, il calcolo degli importi (arrotondamento `HALF_UP` a due
-decimali e totale come somma delle righe), l'escaping del termine di ricerca. I test API e
+decimali e totale come somma delle righe), le due macchine a stati dell'ordine, il formato del numero
+`PO-anno-######` e l'escaping del termine di ricerca. I test API e
 d'integrazione avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
 casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
-altrimenti i test falliscono e non vengono saltati in silenzio. Il ciclo delle offerte è coperto anche
-da un **test di concorrenza**: due selezioni simultanee della stessa richiesta devono produrre un solo
-vincitore (verificato sul database, non solo sui codici di risposta), senza `Thread.sleep`. I test che
+altrimenti i test falliscono e non vengono saltati in silenzio. Il ciclo delle offerte e quello degli
+ordini sono coperti anche da **test di concorrenza**: due selezioni simultanee della stessa richiesta
+devono produrre un solo vincitore e due approvazioni simultanee dello stesso ordine un solo esito
+(verificati sul database, non solo sui codici di risposta), senza `Thread.sleep`. Per gli ordini i test
+verificano inoltre che lo snapshot non cambi quando cambiano offerta, riga della richiesta o prodotto,
+e che l'auto-approvazione sia rifiutata anche quando il creatore è un `PROCUREMENT_MANAGER`. I test che
 ragionano sulle scadenze usano la data **UTC** dell'applicazione, non quella del fuso locale: la suite
 resta verde anche fra mezzanotte e l'una, quando i due fusi sono in giorni diversi. Solo i test:
 `.\mvnw -B test`.
@@ -209,13 +251,14 @@ resta verde anche fra mezzanotte e l'una, quando i due fusi sono in giorni diver
 ```
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
-  common/{config,error,pagination,persistence,search,security}
+  common/{config,error,money,pagination,persistence,search,security}
   user/{domain,dto,repository,service,web}
   supplier/{domain,dto,repository,service,web}
   catalog/{domain,dto,repository,service,web}
   rfq/{domain,dto,repository,service,web}
   offer/{domain,dto,repository,service,web}
-  order  delivery  incident  report
+  order/{domain,dto,repository,service,web}
+  delivery  incident  report
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
@@ -223,6 +266,7 @@ src/main/resources
   db/migration/V3__suppliers_catalog.sql fornitori, contatti e prodotti
   db/migration/V4__rfq.sql           richieste di offerta, righe e fornitori invitati
   db/migration/V5__offers.sql        offerte, righe d'offerta e selezione unica
+  db/migration/V6__purchase_orders.sql ordini, righe con snapshot e approvazione
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request

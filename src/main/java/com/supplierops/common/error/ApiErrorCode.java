@@ -84,6 +84,24 @@ public enum ApiErrorCode {
     /** La stessa riga della richiesta è quotata due volte nella stessa offerta. */
     DUPLICATE_OFFER_LINE("duplicate_offer_line"),
 
+    /** Un ordine nasce solo da un'offerta selezionata: l'offerta indicata non lo è. */
+    OFFER_NOT_SELECTED("offer_not_selected"),
+
+    /** L'offerta ha già prodotto un ordine: la coppia è protetta anche da un vincolo unico. */
+    ORDER_ALREADY_EXISTS("order_already_exists"),
+
+    /** Chi ha creato l'ordine non può approvarlo: la separazione dei compiti è una regola. */
+    SELF_APPROVAL_FORBIDDEN("self_approval_forbidden"),
+
+    /** Il rifiuto di un ordine richiede una motivazione non vuota. */
+    REJECTION_REASON_REQUIRED("rejection_reason_required"),
+
+    /** L'ordine non ha righe o non è nello stato da cui si sottopone ad approvazione. */
+    ORDER_NOT_SUBMITTABLE("order_not_submittable"),
+
+    /** I totali memorizzati non corrispondono alle righe: il documento non è affidabile. */
+    ORDER_TOTALS_MISMATCH("order_totals_mismatch"),
+
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 

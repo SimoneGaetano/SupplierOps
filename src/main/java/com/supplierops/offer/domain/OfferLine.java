@@ -21,9 +21,9 @@ import jakarta.persistence.Table;
  * offerte non sarebbero confrontabili. Porta solo prezzo unitario, giorni di consegna e una nota
  * facoltativa.</p>
  *
- * <p>Il totale è una funzione di prezzo e quantità ({@link OfferAmounts}) e non viene salvato. Lo
- * snapshot dei valori commerciali nascerà con l'ordine, dove serve davvero: finché l'offerta è una
- * proposta, il dato che conta è il prezzo dichiarato.</p>
+ * <p>Il totale è una funzione di prezzo e quantità ({@link com.supplierops.common.money.MoneyAmounts})
+ * e non viene salvato. Lo snapshot dei valori commerciali nascerà con l'ordine, dove serve davvero:
+ * finché l'offerta è una proposta, il dato che conta è il prezzo dichiarato.</p>
  */
 @Entity
 @Table(name = "offer_line")

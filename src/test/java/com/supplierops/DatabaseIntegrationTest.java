@@ -3,6 +3,7 @@ package com.supplierops;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
@@ -51,7 +52,8 @@ class DatabaseIntegrationTest {
     @BeforeEach
     void cleanCatalog() {
         jdbcTemplate.execute("""
-                truncate table offer_line, offer,
+                truncate table purchase_order_line, purchase_order,
+                               offer_line, offer,
                                rfq_line, rfq_invited_supplier, rfq,
                                supplier_contact, supplier, product
                 """);
@@ -112,6 +114,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> orders = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '6'");
+
+        assertThat(orders)
+                .containsEntry("version", "6")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -139,10 +149,16 @@ class DatabaseIntegrationTest {
                  where table_schema = 'public' and table_name in ('offer', 'offer_line')
                 """, Integer.class)).isEqualTo(2);
 
+        // E le due tabelle degli ordini di M6.
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name in ('purchase_order', 'purchase_order_line')
+                """, Integer.class)).isEqualTo(2);
+
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("5");
+        assertThat(current.getVersion().getVersion()).isEqualTo("6");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -335,6 +351,108 @@ class DatabaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void databaseEnforcesOrderRulesAndASingleOrderPerOffer() {
+        UUID productId = insertProduct("SKU-1");
+        UUID secondProductId = insertProduct("SKU-2");
+        UUID supplierId = insertSupplier("IT11111111111");
+        UUID rfqId = insertRfq("RFQ-2026-000001");
+        UUID rfqLineId = insertRfqLineReturningId(rfqId, productId, "10");
+        UUID secondRfqLineId = insertRfqLineReturningId(rfqId, secondProductId, "4");
+        UUID offerId = insertOffer(rfqId, supplierId, "SUBMITTED", "EUR");
+        UUID secondSupplierId = insertSupplier("IT22222222222");
+        UUID secondOfferId = insertOffer(rfqId, secondSupplierId, "SUBMITTED", "EUR");
+        UUID offerLineId = insertOfferLineReturningId(offerId, rfqLineId, "12.3456", 3);
+        UUID secondOfferLineId = insertOfferLineReturningId(offerId, secondRfqLineId, "2.0000", 1);
+
+        // Il numero ha un formato fisso e non si ripete.
+        assertThatThrownBy(() -> insertOrder("2026-000001", offerId, rfqId, supplierId,
+                "DRAFT", "NOT_STARTED", "123.46", "123.46"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        UUID orderId = insertOrder("PO-2026-000001", offerId, rfqId, supplierId,
+                "DRAFT", "NOT_STARTED", "123.46", "123.46");
+
+        // Un solo ordine per offerta: è la difesa contro il doppio ordine.
+        assertThatThrownBy(() -> insertOrder("PO-2026-000002", offerId, rfqId, supplierId,
+                "DRAFT", "NOT_STARTED", "123.46", "123.46"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // Il numero non si ripete: un altro ordine, su un'altra offerta, con lo stesso numero.
+        assertThatThrownBy(() -> insertOrder("PO-2026-000001", secondOfferId, rfqId, secondSupplierId,
+                "DRAFT", "NOT_STARTED", "1.00", "1.00"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // La valuta è un codice ISO 4217 in maiuscolo.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "update purchase_order set currency = 'EURO' where id = cast(? as uuid)",
+                orderId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOrder("PO-2026-000003", offerId, rfqId, supplierId,
+                "PENDING", "NOT_STARTED", "123.46", "123.46"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOrder("PO-2026-000004", offerId, rfqId, supplierId,
+                "DRAFT", "PARTIAL", "123.46", "123.46"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOrder("PO-2026-000005", offerId, rfqId, supplierId,
+                "DRAFT", "NOT_STARTED", "123.46", "999.99"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Approvato senza approvatore, rifiutato senza motivazione: i due check di coerenza.
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order set status = 'APPROVED'
+                 where id = cast(? as uuid)
+                """, orderId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                insert into purchase_order
+                    (id, number, offer_id, rfq_id, supplier_id, status, fulfillment_status, currency,
+                     subtotal, total_amount, rejection_reason, created_at, updated_at)
+                values (cast(? as uuid), 'PO-2026-000006', cast(? as uuid), cast(? as uuid),
+                        cast(? as uuid), 'REJECTED', 'NOT_STARTED', 'EUR',
+                        cast('1.00' as numeric), cast('1.00' as numeric), null, now(), now())
+                """, UUID.randomUUID().toString(), offerId.toString(), rfqId.toString(),
+                supplierId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Righe: quantità positive, ricevuta fra zero e ordinata, unità dell'insieme chiuso.
+        UUID lineId = insertOrderLine(orderId, offerLineId, productId, "12.3456", "10", "123.46");
+        assertThat(jdbcTemplate.queryForObject("""
+                select quantity_received from purchase_order_line where id = cast(? as uuid)
+                """, BigDecimal.class, lineId.toString())).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order_line set quantity_received = cast('10.0001' as numeric)
+                 where id = cast(? as uuid)
+                """, lineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order_line set quantity_received = cast('-1' as numeric)
+                 where id = cast(? as uuid)
+                """, lineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() -> insertOrderLine(orderId, secondOfferLineId, secondProductId,
+                "0", "4", "0"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOrderLine(orderId, secondOfferLineId, secondProductId,
+                "1.0000", "0", "0"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertOrderLineWithUnit(orderId, secondOfferLineId, secondProductId,
+                "LITRO"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Le foreign key impediscono di cancellare l'ordine con righe e l'offerta ordinata.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from purchase_order where id = cast(? as uuid)", orderId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from offer where id = cast(? as uuid)", offerId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Il contatore di versione nasce a zero e serve al locking ottimistico.
+        assertThat(jdbcTemplate.queryForObject(
+                "select version from purchase_order where id = cast(? as uuid)", Long.class,
+                orderId.toString())).isZero();
+    }
+
     private UUID insertSupplier(String vatNumber) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -416,5 +534,65 @@ class DatabaseIntegrationTest {
                         now(), now())
                 """, UUID.randomUUID().toString(), offerId.toString(), rfqLineId.toString(),
                 unitPrice, leadTimeDays);
+    }
+
+    /** Riga d'offerta di cui serve l'identificativo per costruire la riga d'ordine. */
+    private UUID insertOfferLineReturningId(UUID offerId, UUID rfqLineId, String unitPrice,
+                                            int leadTimeDays) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into offer_line
+                    (id, offer_id, rfq_line_id, unit_price, lead_time_days, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as numeric), ?,
+                        now(), now())
+                """, id.toString(), offerId.toString(), rfqLineId.toString(), unitPrice,
+                leadTimeDays);
+        return id;
+    }
+
+    /** Ordine delle colonne obbligatorie: gli istanti di esito restano nulli. */
+    private UUID insertOrder(String number, UUID offerId, UUID rfqId, UUID supplierId, String status,
+                             String fulfillmentStatus, String subtotal, String totalAmount) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into purchase_order
+                    (id, number, offer_id, rfq_id, supplier_id, status, fulfillment_status, currency,
+                     subtotal, total_amount, created_at, updated_at)
+                values (cast(? as uuid), ?, cast(? as uuid), cast(? as uuid), cast(? as uuid), ?, ?,
+                        'EUR', cast(? as numeric), cast(? as numeric), now(), now())
+                """, id.toString(), number, offerId.toString(), rfqId.toString(),
+                supplierId.toString(), status, fulfillmentStatus, subtotal, totalAmount);
+        return id;
+    }
+
+    /** Riga d'ordine senza {@code quantity_received}: il valore deve arrivare dal default a zero. */
+    private UUID insertOrderLine(UUID orderId, UUID offerLineId, UUID productId, String unitPrice,
+                                 String quantityOrdered, String lineTotal) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into purchase_order_line
+                    (id, purchase_order_id, offer_line_id, product_id, description_snapshot,
+                     unit_of_measure_snapshot, unit_price_snapshot, quantity_ordered, line_total,
+                     created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid),
+                        'Viti', 'PIECE', cast(? as numeric), cast(? as numeric), cast(? as numeric),
+                        now(), now())
+                """, id.toString(), orderId.toString(), offerLineId.toString(), productId.toString(),
+                unitPrice, quantityOrdered, lineTotal);
+        return id;
+    }
+
+    private void insertOrderLineWithUnit(UUID orderId, UUID offerLineId, UUID productId,
+                                         String unitOfMeasure) {
+        jdbcTemplate.update("""
+                insert into purchase_order_line
+                    (id, purchase_order_id, offer_line_id, product_id, description_snapshot,
+                     unit_of_measure_snapshot, unit_price_snapshot, quantity_ordered, line_total,
+                     created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid),
+                        'Viti', ?, cast('1.0000' as numeric), cast('1' as numeric),
+                        cast('1.00' as numeric), now(), now())
+                """, UUID.randomUUID().toString(), orderId.toString(), offerLineId.toString(),
+                productId.toString(), unitOfMeasure);
     }
 }

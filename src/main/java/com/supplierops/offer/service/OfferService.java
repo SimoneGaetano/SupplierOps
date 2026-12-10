@@ -28,10 +28,10 @@ import com.supplierops.common.error.OfferIncompleteException;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.error.RfqNotAcceptingOffersException;
 import com.supplierops.common.error.SupplierNotInvitedException;
+import com.supplierops.common.money.MoneyAmounts;
 import com.supplierops.common.security.CurrentActor;
 import com.supplierops.common.security.RecordScope;
 import com.supplierops.offer.domain.Offer;
-import com.supplierops.offer.domain.OfferAmounts;
 import com.supplierops.offer.domain.OfferLine;
 import com.supplierops.offer.domain.OfferStatus;
 import com.supplierops.offer.dto.CreateOfferRequest;
@@ -328,6 +328,28 @@ public class OfferService {
                 comparisonLines, comparisonOffers);
     }
 
+    /**
+     * Offerta per identificativo, nei limiti dell'ambito dell'attore.
+     *
+     * <p>È pubblico perché è il modo con cui gli altri moduli accedono al documento: chi crea un
+     * ordine non usa il repository delle offerte, chiede a questo modulo. L'entità resta gestita
+     * nella stessa transazione del chiamante.</p>
+     */
+    public Offer requireForActor(UUID offerId, CurrentActor actor) {
+        return findForActor(offerId, actor);
+    }
+
+    /**
+     * Righe dell'offerta con prodotto e riga della richiesta già caricati.
+     *
+     * <p>Serve a chi deve leggere prezzo e quantità per costruire un documento derivato: la
+     * quantità, in particolare, non è copiata nell'offerta ma vive nella riga della richiesta.</p>
+     */
+    @Transactional(readOnly = true)
+    public List<OfferLine> linesOf(UUID offerId) {
+        return offerLineRepository.findDetailedByOfferId(offerId);
+    }
+
     /** Offerta per identificativo, nei limiti dell'ambito dell'attore. */
     private Offer findForActor(UUID offerId, CurrentActor actor) {
         return offerRepository.findForActor(offerId, RecordScope.ownerId(actor))
@@ -352,7 +374,7 @@ public class OfferService {
             if (line != null) {
                 quoteResponses.add(new OfferComparisonResponse.ComparisonQuote(offer.getId(),
                         line.getUnitPrice(),
-                        OfferAmounts.lineTotal(line.getUnitPrice(), rfqLine.getQuantityRequested()),
+                        MoneyAmounts.lineTotal(line.getUnitPrice(), rfqLine.getQuantityRequested()),
                         line.getLeadTimeDays(), line.getNote()));
             }
         }
@@ -364,8 +386,8 @@ public class OfferService {
 
     /** Totale di un'offerta: somma delle righe già arrotondate. */
     private static BigDecimal totalOf(List<OfferLine> lines) {
-        return OfferAmounts.documentTotal(lines.stream()
-                .map(line -> OfferAmounts.lineTotal(line.getUnitPrice(),
+        return MoneyAmounts.documentTotal(lines.stream()
+                .map(line -> MoneyAmounts.lineTotal(line.getUnitPrice(),
                         line.getRfqLine().getQuantityRequested()))
                 .toList());
     }

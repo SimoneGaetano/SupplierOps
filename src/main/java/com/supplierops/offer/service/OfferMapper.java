@@ -6,8 +6,8 @@ import java.util.List;
 
 import org.springframework.stereotype.Component;
 
+import com.supplierops.common.money.MoneyAmounts;
 import com.supplierops.offer.domain.Offer;
-import com.supplierops.offer.domain.OfferAmounts;
 import com.supplierops.offer.domain.OfferLine;
 import com.supplierops.offer.dto.OfferDetailResponse;
 import com.supplierops.offer.dto.OfferLineResponse;
@@ -19,7 +19,7 @@ import com.supplierops.rfq.domain.RfqLine;
  *
  * <p>Sta nel service, non nel controller: il controller resta sottile e non conosce la forma delle
  * entity. Il totale non è un campo dell'entity e non arriva dal client: lo calcola il chiamante con
- * {@link OfferAmounts} e lo passa qui, così dettaglio, lista e confronto usano tutti la stessa
+ * {@link MoneyAmounts} e lo passa qui, così dettaglio, lista e confronto usano tutti la stessa
  * funzione.</p>
  *
  * <p>La quantità di ogni riga si legge dalla riga della richiesta di offerta
@@ -54,7 +54,7 @@ public class OfferMapper {
                 rfqLine.getProduct().getSku(), rfqLine.getProduct().getName(),
                 rfqLine.getProduct().getUnitOfMeasure(), rfqLine.getQuantityRequested(),
                 line.getUnitPrice(),
-                OfferAmounts.lineTotal(line.getUnitPrice(), rfqLine.getQuantityRequested()),
+                MoneyAmounts.lineTotal(line.getUnitPrice(), rfqLine.getQuantityRequested()),
                 line.getLeadTimeDays(), line.getNote());
     }
 }
