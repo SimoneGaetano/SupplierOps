@@ -95,6 +95,8 @@ public abstract class AbstractApiIntegrationTest {
     void cleanDatabase() {
         jdbcTemplate.execute("""
                 truncate table refresh_token, user_roles, app_user,
+                               incident,
+                               delivery_line, delivery,
                                purchase_order_line, purchase_order,
                                offer_line, offer,
                                rfq_line, rfq_invited_supplier, rfq,

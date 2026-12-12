@@ -2,14 +2,18 @@ package com.supplierops.order.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 /**
- * Macchina a stati dell'adempimento.
+ * Macchina a stati dell'adempimento e derivazione dalle quantità.
  *
- * <p>In questa milestone lo stato resta sempre {@code NOT_STARTED}: il test fissa però le transizioni
- * che la registrazione delle consegne potrà usare, così il secondo stato dell'ordine non diventa un
- * semplice campo senza regole. {@code RECEIVED} è terminale: una quantità ricevuta non si annulla.</p>
+ * <p>Il primo gruppo di test fissa le transizioni ammesse; il secondo la regola che rende lo stato
+ * un dato e non un'opinione: {@code RECEIVED} esiste solo se <strong>tutte</strong> le righe hanno
+ * raggiunto la quantità ordinata, e una riga parziale basta a tenere l'ordine in
+ * {@code PARTIALLY_RECEIVED}. {@code RECEIVED} è terminale: una quantità ricevuta non si annulla.</p>
  */
 class FulfillmentStatusTest {
 
@@ -35,5 +39,37 @@ class FulfillmentStatusTest {
                     .as("RECEIVED -> %s", target)
                     .isFalse();
         }
+    }
+
+    @Test
+    void nothingDeliveredMeansNotStarted() {
+        assertThat(FulfillmentStatus.derive(List.of(new BigDecimal("10"), new BigDecimal("4")),
+                List.of(new BigDecimal("0"), new BigDecimal("0"))))
+                .isEqualTo(FulfillmentStatus.NOT_STARTED);
+    }
+
+    @Test
+    void anyReceivedQuantityMakesTheOrderPartiallyReceived() {
+        assertThat(FulfillmentStatus.derive(List.of(new BigDecimal("10"), new BigDecimal("4")),
+                List.of(new BigDecimal("10"), new BigDecimal("0"))))
+                .as("una riga completa non basta")
+                .isEqualTo(FulfillmentStatus.PARTIALLY_RECEIVED);
+    }
+
+    @Test
+    void allLinesCompleteMeansReceived() {
+        assertThat(FulfillmentStatus.derive(List.of(new BigDecimal("10"), new BigDecimal("4")),
+                List.of(new BigDecimal("10"), new BigDecimal("4"))))
+                .isEqualTo(FulfillmentStatus.RECEIVED);
+    }
+
+    @Test
+    void aSingleLineOrderFollowsTheSameRule() {
+        assertThat(FulfillmentStatus.derive(List.of(new BigDecimal("10")),
+                List.of(new BigDecimal("9.9999"))))
+                .isEqualTo(FulfillmentStatus.PARTIALLY_RECEIVED);
+        assertThat(FulfillmentStatus.derive(List.of(new BigDecimal("10")),
+                List.of(new BigDecimal("10"))))
+                .isEqualTo(FulfillmentStatus.RECEIVED);
     }
 }

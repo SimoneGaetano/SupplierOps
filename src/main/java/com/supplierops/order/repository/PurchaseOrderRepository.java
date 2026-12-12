@@ -6,11 +6,14 @@ import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.supplierops.order.domain.OrderStatus;
 import com.supplierops.order.domain.PurchaseOrder;
+
+import jakarta.persistence.LockModeType;
 
 /**
  * Accesso agli ordini d'acquisto.
@@ -56,6 +59,23 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
                and (:ownerId is null or o.createdBy = :ownerId)
             """)
     Optional<PurchaseOrder> findForActor(@Param("id") UUID id, @Param("ownerId") UUID ownerId);
+
+    /**
+     * Legge l'ordine bloccandone la riga fino alla fine della transazione
+     * ({@code select … for update}).
+     *
+     * <p>Serve alla registrazione di una consegna: il limite sulle quantità è una somma, quindi non
+     * è esprimibile come vincolo della singola riga e due consegne simultanee potrebbero superarlo
+     * entrambe. Con il lock la seconda attende il commit della prima e legge le quantità già
+     * aggiornate. Il filtro dell'ambito resta nella query, come nelle altre letture.</p>
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select o from PurchaseOrder o
+             where o.id = :id
+               and (:ownerId is null or o.createdBy = :ownerId)
+            """)
+    Optional<PurchaseOrder> lockForActor(@Param("id") UUID id, @Param("ownerId") UUID ownerId);
 
     /** Progressivo del numero leggibile; i valori consumati non vengono riutilizzati. */
     @Query(value = "select nextval('purchase_order_number_sequence')", nativeQuery = true)

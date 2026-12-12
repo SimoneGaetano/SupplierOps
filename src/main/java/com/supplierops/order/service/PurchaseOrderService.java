@@ -204,10 +204,62 @@ public class PurchaseOrderService {
         return detail(order);
     }
 
-    /** Ordine per identificativo, nei limiti dell'ambito dell'attore. */
-    private PurchaseOrder requireForActor(UUID orderId, CurrentActor actor) {
+    /**
+     * Ordine per identificativo, nei limiti dell'ambito dell'attore.
+     *
+     * <p>È anche il caso d'uso che gli altri moduli usano per leggere un ordine: consegne e
+     * incidenti non conoscono il repository degli ordini, passano da qui. Fuori ambito la risposta è
+     * la stessa di un identificativo inesistente, quindi un buyer non può scoprire cosa esiste fuori
+     * dal suo perimetro.</p>
+     *
+     * @param orderId ordine richiesto
+     * @param actor utente autenticato
+     * @return l'ordine come entità gestita, modificabile nella stessa transazione
+     * @throws com.supplierops.common.error.ResourceNotFoundException se non esiste o è fuori ambito
+     */
+    @Transactional(readOnly = true)
+    public PurchaseOrder requireForActor(UUID orderId, CurrentActor actor) {
         return orderRepository.findForActor(orderId, RecordScope.ownerId(actor))
                 .orElseThrow(() -> new ResourceNotFoundException("Ordine non trovato"));
+    }
+
+    /**
+     * Apre la registrazione di una consegna: blocca l'ordine e verifica che sia consegnabile.
+     *
+     * <p>Il lock pessimistico è la difesa contro due consegne simultanee sullo stesso ordine: la
+     * seconda transazione attende il commit della prima e legge le quantità già aggiornate, quindi
+     * il limite cumulato non viene superato due volte. Il controllo sullo stato vive nel documento
+     * ({@link PurchaseOrder#requireDeliverable()}), il lock nella query.</p>
+     *
+     * <p>Va chiamato dentro la transazione che registra la consegna: il lock dura fino al suo
+     * termine, e solo allora le quantità diventano visibili agli altri.</p>
+     *
+     * @param orderId ordine su cui registrare la consegna
+     * @param actor utente autenticato
+     * @return l'ordine bloccato, come entità gestita
+     * @throws com.supplierops.common.error.ResourceNotFoundException se non esiste o è fuori ambito
+     * @throws com.supplierops.common.error.OrderNotDeliverableException se non è approvato
+     */
+    @Transactional
+    public PurchaseOrder beginDelivery(UUID orderId, CurrentActor actor) {
+        PurchaseOrder order = orderRepository.lockForActor(orderId, RecordScope.ownerId(actor))
+                .orElseThrow(() -> new ResourceNotFoundException("Ordine non trovato"));
+        order.requireDeliverable();
+        return order;
+    }
+
+    /**
+     * Righe dell'ordine come entità gestite, lette <strong>dopo</strong> il lock.
+     *
+     * <p>L'ordine delle operazioni conta: leggere le righe prima del lock significherebbe basare il
+     * calcolo delle quantità su uno stato che un'altra transazione può aver già cambiato.</p>
+     *
+     * @param orderId ordine di cui servono le righe
+     * @return le righe con prodotto e riferimento all'offerta, ordinate per nome del prodotto
+     */
+    @Transactional(readOnly = true)
+    public List<PurchaseOrderLine> linesOf(UUID orderId) {
+        return lineRepository.findDetailedByOrderId(orderId);
     }
 
     /** Dettaglio dell'ordine con le righe ordinate nel database. */

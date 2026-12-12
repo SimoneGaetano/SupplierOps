@@ -102,6 +102,15 @@ public enum ApiErrorCode {
     /** I totali memorizzati non corrispondono alle righe: il documento non è affidabile. */
     ORDER_TOTALS_MISMATCH("order_totals_mismatch"),
 
+    /** Si consegna solo su un ordine approvato: ogni altro stato rifiuta la registrazione. */
+    ORDER_NOT_DELIVERABLE("order_not_deliverable"),
+
+    /** La quantità cumulata supererebbe quella ordinata: nessuna tolleranza, nessuna scrittura. */
+    QUANTITY_EXCEEDS_ORDERED("quantity_exceeds_ordered"),
+
+    /** La chiusura di un incidente richiede una nota non vuota. */
+    RESOLUTION_NOTE_REQUIRED("resolution_note_required"),
+
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 

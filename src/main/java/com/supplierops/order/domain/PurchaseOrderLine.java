@@ -5,6 +5,7 @@ import java.util.Objects;
 
 import com.supplierops.catalog.domain.Product;
 import com.supplierops.catalog.domain.UnitOfMeasure;
+import com.supplierops.common.error.QuantityExceedsOrderedException;
 import com.supplierops.common.persistence.AuditableEntity;
 import com.supplierops.offer.domain.OfferLine;
 
@@ -27,8 +28,8 @@ import jakarta.persistence.Table;
  *
  * <p>La quantità ordinata viene dalla riga della richiesta di offerta (la base quantitativa è una
  * sola per tutte le offerte), mentre {@code quantity_received} è cumulativa e nasce a zero. La riga
- * non viene mai modificata: le consegne incrementano solo la quantità ricevuta, entro il limite
- * ordinato.</p>
+ * non viene mai modificata nei valori commerciali: le consegne incrementano solo la quantità
+ * ricevuta, entro il limite ordinato ({@link #receive(BigDecimal)}).</p>
  */
 @Entity
 @Table(name = "purchase_order_line")
@@ -132,5 +133,33 @@ public class PurchaseOrderLine extends AuditableEntity {
 
     public BigDecimal getQuantityReceived() {
         return quantityReceived;
+    }
+
+    /** Dice se la riga ha ricevuto tutta la quantità ordinata. */
+    public boolean isFullyReceived() {
+        return quantityReceived.compareTo(quantityOrdered) >= 0;
+    }
+
+    /**
+     * Registra una quantità consegnata, sommandola a quella già ricevuta.
+     *
+     * <p>Il controllo è sull'<strong>importo cumulato</strong>, non sulla singola consegna: dieci
+     * pezzi ordinati possono arrivare in tre volte (4 + 4 + 2) ma mai in due da sei. Il vincolo
+     * vive qui perché la riga conosce entrambe le quantità; il database ha comunque il {@code check}
+     * su {@code quantity_received ≤ quantity_ordered} come ultima difesa.</p>
+     *
+     * <p>Chi chiama deve avere già bloccato l'ordine: due consegne simultanee leggerebbero lo stesso
+     * valore di partenza e supererebbero insieme il limite.</p>
+     *
+     * @param quantity quantità di questa consegna, maggiore di zero
+     * @throws QuantityExceedsOrderedException se la somma supererebbe la quantità ordinata
+     */
+    public void receive(BigDecimal quantity) {
+        BigDecimal updated = quantityReceived.add(Objects.requireNonNull(quantity, "quantity"));
+        if (updated.compareTo(quantityOrdered) > 0) {
+            throw new QuantityExceedsOrderedException(descriptionSnapshot, quantityOrdered,
+                    quantityReceived, quantity);
+        }
+        this.quantityReceived = updated;
     }
 }

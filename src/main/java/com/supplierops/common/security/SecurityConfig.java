@@ -173,6 +173,13 @@ public class SecurityConfig {
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/orders/**")
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
+                        // Consegne e incidenti: registrare la merce arrivata e aprire o chiudere una
+                        // contestazione sono operazioni di procurement. Le consegne e le aperture
+                        // vivono sotto /api/v1/orders/** ed erano già coperte; qui si aggiungono le
+                        // azioni sugli incidenti, che hanno una rotta propria. L'ambito del buyer
+                        // resta nella query del service, che lo applica sull'ordine.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/incidents", "/api/v1/incidents/**")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .authenticationEntryPoint(authenticationEntryPoint)

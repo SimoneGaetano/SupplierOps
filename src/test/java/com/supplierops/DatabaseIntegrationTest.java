@@ -52,7 +52,9 @@ class DatabaseIntegrationTest {
     @BeforeEach
     void cleanCatalog() {
         jdbcTemplate.execute("""
-                truncate table purchase_order_line, purchase_order,
+                truncate table incident,
+                               delivery_line, delivery,
+                               purchase_order_line, purchase_order,
                                offer_line, offer,
                                rfq_line, rfq_invited_supplier, rfq,
                                supplier_contact, supplier, product
@@ -122,6 +124,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> deliveriesAndIncidents = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '7'");
+
+        assertThat(deliveriesAndIncidents)
+                .containsEntry("version", "7")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -155,10 +165,16 @@ class DatabaseIntegrationTest {
                  where table_schema = 'public' and table_name in ('purchase_order', 'purchase_order_line')
                 """, Integer.class)).isEqualTo(2);
 
+        // E le tre tabelle di consegne e incidenti di M7.
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name in ('delivery', 'delivery_line', 'incident')
+                """, Integer.class)).isEqualTo(3);
+
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("6");
+        assertThat(current.getVersion().getVersion()).isEqualTo("7");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -453,6 +469,88 @@ class DatabaseIntegrationTest {
                 orderId.toString())).isZero();
     }
 
+    @Test
+    void databaseEnforcesDeliveryAndIncidentRules() {
+        UUID productId = insertProduct("SKU-1");
+        UUID supplierId = insertSupplier("IT11111111111");
+        UUID rfqId = insertRfq("RFQ-2026-000001");
+        UUID rfqLineId = insertRfqLineReturningId(rfqId, productId, "10");
+        UUID offerId = insertOffer(rfqId, supplierId, "SUBMITTED", "EUR");
+        UUID offerLineId = insertOfferLineReturningId(offerId, rfqLineId, "12.3456", 3);
+        UUID orderId = insertOrder("PO-2026-000001", offerId, rfqId, supplierId,
+                "DRAFT", "NOT_STARTED", "123.46", "123.46");
+        UUID orderLineId = insertOrderLine(orderId, offerLineId, productId, "12.3456", "10", "123.46");
+        UUID userId = insertUser();
+
+        UUID deliveryId = insertDelivery(orderId, userId);
+
+        // Una quantità nulla o negativa non è una consegna parziale: è un errore.
+        assertThatThrownBy(() -> insertDeliveryLine(deliveryId, orderLineId, "0"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertDeliveryLine(deliveryId, orderLineId, "-1"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // La stessa riga d'ordine compare una volta sola nella stessa consegna.
+        insertDeliveryLine(deliveryId, orderLineId, "4");
+        assertThatThrownBy(() -> insertDeliveryLine(deliveryId, orderLineId, "1"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Ultima difesa dell'invariante: la quantità ricevuta non supera l'ordinata.
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order_line set quantity_received = cast('10.0001' as numeric)
+                 where id = cast(? as uuid)
+                """, orderLineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbcTemplate.update("""
+                update purchase_order_line set quantity_received = cast('10' as numeric)
+                 where id = cast(? as uuid)
+                """, orderLineId.toString());
+
+        // Tipo e stato dell'incidente appartengono a insiemi chiusi; la descrizione non è vuota.
+        assertThatThrownBy(() -> insertIncident(orderId, userId, "LOST_PARCEL", "OPEN", "Testo"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertIncident(orderId, userId, "OTHER", "CLOSED", "Testo"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insertIncident(orderId, userId, "OTHER", "OPEN", "   "))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        // Un incidente chiuso porta sempre chi ha chiuso, quando e la nota.
+        UUID incidentId = insertIncident(orderId, userId, "DAMAGED_GOODS", "OPEN", "Colli ammaccati");
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update incident set status = 'RESOLVED' where id = cast(? as uuid)
+                """, incidentId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update incident set status = 'RESOLVED', resolved_by = cast(? as uuid),
+                                    resolved_at = now(), resolution_note = '   '
+                 where id = cast(? as uuid)
+                """, userId.toString(), incidentId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbcTemplate.update("""
+                update incident set status = 'RESOLVED', resolved_by = cast(? as uuid),
+                                    resolved_at = now(), resolution_note = 'Colli sostituiti'
+                 where id = cast(? as uuid)
+                """, userId.toString(), incidentId.toString());
+        assertThat(jdbcTemplate.queryForObject(
+                "select status from incident where id = cast(? as uuid)", String.class,
+                incidentId.toString())).isEqualTo("RESOLVED");
+
+        // Le foreign key impediscono di cancellare la consegna (ha righe che la referenziano) e
+        // l'ordine (ha consegne). Il divieto di cancellare un incidente non è un vincolo del
+        // database — nulla lo referenzia — ma una regola dell'API, che non espone alcun DELETE.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from delivery where id = cast(? as uuid)", deliveryId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from purchase_order where id = cast(? as uuid)", orderId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        // Neppure l'utente che ha ricevuto la merce si cancella: la consegna lo referenzia.
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "delete from app_user where id = cast(? as uuid)", userId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     private UUID insertSupplier(String vatNumber) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
@@ -594,5 +692,50 @@ class DatabaseIntegrationTest {
                         cast('1.00' as numeric), now(), now())
                 """, UUID.randomUUID().toString(), orderId.toString(), offerLineId.toString(),
                 productId.toString(), unitOfMeasure);
+    }
+
+    /** Utente minimo, solo per soddisfare le foreign key di consegne e incidenti. */
+    private UUID insertUser() {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into app_user (id, email, password_hash, full_name, active, created_at, updated_at)
+                values (cast(? as uuid), ?, '$2a$10$abcdefghijklmnopqrstuv', 'Utente', true, now(), now())
+                """, id.toString(), "utente-" + id + "@example.com");
+        return id;
+    }
+
+    /** Consegna registrata a mano: {@code delivered_at} e {@code received_by} sono obbligatori. */
+    private UUID insertDelivery(UUID orderId, UUID receivedBy) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into delivery
+                    (id, purchase_order_id, delivered_at, received_by, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), now(), cast(? as uuid), now(), now())
+                """, id.toString(), orderId.toString(), receivedBy.toString());
+        return id;
+    }
+
+    private void insertDeliveryLine(UUID deliveryId, UUID orderLineId, String quantity) {
+        jdbcTemplate.update("""
+                insert into delivery_line
+                    (id, delivery_id, purchase_order_line_id, quantity_delivered, created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as numeric),
+                        now(), now())
+                """, UUID.randomUUID().toString(), deliveryId.toString(), orderLineId.toString(),
+                quantity);
+    }
+
+    /** Incidente aperto: gli stati successivi si raggiungono con un update esplicito. */
+    private UUID insertIncident(UUID orderId, UUID openedBy, String type, String status,
+                                String description) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into incident
+                    (id, purchase_order_id, type, status, description, opened_by, opened_at,
+                     created_at, updated_at)
+                values (cast(? as uuid), cast(? as uuid), ?, ?, ?, cast(? as uuid), now(), now(), now())
+                """, id.toString(), orderId.toString(), type, status, description,
+                openedBy.toString());
+        return id;
     }
 }

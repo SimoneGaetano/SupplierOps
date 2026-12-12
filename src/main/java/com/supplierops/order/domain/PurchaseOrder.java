@@ -2,10 +2,12 @@ package com.supplierops.order.domain;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
 import com.supplierops.common.error.InvalidStateTransitionException;
+import com.supplierops.common.error.OrderNotDeliverableException;
 import com.supplierops.common.error.SelfApprovalForbiddenException;
 import com.supplierops.common.persistence.AuditableEntity;
 import com.supplierops.offer.domain.Offer;
@@ -225,6 +227,44 @@ public class PurchaseOrder extends AuditableEntity {
     public void cancel(Instant now) {
         requireTransitionTo(OrderStatus.CANCELLED);
         status = OrderStatus.CANCELLED;
+    }
+
+    /**
+     * Verifica che l'ordine sia nello stato in cui la merce può arrivare.
+     *
+     * <p>Si consegna solo su un ordine <strong>approvato</strong>: prima nessuno ha autorizzato
+     * l'acquisto, dopo un rifiuto o un annullamento la merce non è più attesa.</p>
+     *
+     * @throws OrderNotDeliverableException se lo stato non è {@link OrderStatus#APPROVED}
+     */
+    public void requireDeliverable() {
+        if (status != OrderStatus.APPROVED) {
+            throw new OrderNotDeliverableException(number, status.name());
+        }
+    }
+
+    /**
+     * Riallinea l'adempimento alle quantità appena aggiornate.
+     *
+     * <p>Lo stato non si sceglie: si ricava dalle righe con {@link FulfillmentStatus#derive}. Va
+     * chiamato dentro la transazione che ha registrato la consegna, dopo aver scritto le quantità,
+     * così {@code RECEIVED} non può comparire su un ordine con righe incomplete. Un passaggio non
+     * ammesso dalla macchina a stati è un errore, non un valore da sovrascrivere.</p>
+     *
+     * @param lines righe dell'ordine con le quantità ricevute già aggiornate
+     * @throws InvalidStateTransitionException se l'adempimento non può tornare indietro
+     */
+    public void refreshFulfillment(List<PurchaseOrderLine> lines) {
+        FulfillmentStatus target = FulfillmentStatus.derive(
+                lines.stream().map(PurchaseOrderLine::getQuantityOrdered).toList(),
+                lines.stream().map(PurchaseOrderLine::getQuantityReceived).toList());
+        if (target == fulfillmentStatus) {
+            return;
+        }
+        if (!fulfillmentStatus.canTransitionTo(target)) {
+            throw new InvalidStateTransitionException("l'ordine " + number, fulfillmentStatus, target);
+        }
+        fulfillmentStatus = target;
     }
 
     /**
