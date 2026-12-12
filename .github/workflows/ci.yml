@@ -19,6 +19,14 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # Il wrapper "only-script" scarica la distribuzione di Maven a ogni run: la cache evita di
+      # dipendere dalla rete per un archivio che cambia solo quando cambia il wrapper stesso.
+      - name: Cache del Maven Wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       # Maven non è installato nei runner: si usa il wrapper versionato nel repository.
       # Il chmod copre i cloni Windows in cui il bit di esecuzione può non essere stato registrato.
       - name: Rendi eseguibile il wrapper

@@ -5,7 +5,7 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M7 — Consegne e incidenti.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M8 — KPI e report.** L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
@@ -13,10 +13,11 @@ leggibile `RFQ-anno-######`), le **offerte dei fornitori** (registrazione per co
 invitato, righe con prezzo unitario e tempi di consegna, presentazione con validità obbligatoria,
 ritiro, **confronto** delle offerte in una matrice ordinata per fornitore e **selezione della
 vincitrice**), gli **ordini d'acquisto** (creazione manuale da un'offerta selezionata, numero
-leggibile `PO-anno-######`, **snapshot immutabile** di descrizione, unità di misura e prezzo nelle
-righe, totali calcolati dal server e memorizzati, ciclo `DRAFT → PENDING_APPROVAL →
+leggibile `PO-anno-######`, **snapshot immutabile** di descrizione, unità di misura, prezzo e tempi
+promessi nelle righe, totali calcolati dal server e memorizzati, ciclo `DRAFT → PENDING_APPROVAL →
 APPROVED | REJECTED` con approvazione a un solo livello riservata a un `PROCUREMENT_MANAGER`
-**diverso da chi ha creato l'ordine**) e — da questa milestone — **consegne** e **incidenti**.
+**diverso da chi ha creato l'ordine**), **consegne** e **incidenti**, e — da questa milestone — i
+**KPI per fornitore** con numeratore e denominatore esposti.
 
 Una consegna si registra **solo su un ordine approvato** e porta le quantità arrivate per riga: la
 somma cumulata non supera mai la quantità ordinata, senza alcuna tolleranza (l'eccedenza risponde
@@ -26,12 +27,18 @@ somma cumulata non supera mai la quantità ordinata, senza alcuna tolleranza (l'
 annullano; un errore di registrazione si documenta con un **incidente** (`LATE_DELIVERY`,
 `SHORT_QUANTITY`, `DAMAGED_GOODS`, `WRONG_ITEM`, `OTHER`), collegato all'ordine e, quando serve, a una
 consegna o a una riga: si apre con tipo e descrizione, si chiude con una nota, e **non tocca quantità
-né stato di adempimento**. I totali delle offerte non sono memorizzati (si calcolano in lettura),
-quelli degli ordini sì e vengono riverificati prima dell'approvazione. Fornitori e prodotti non si
-cancellano: si disattivano; offerte e ordini non si cancellano: si ritirano o si annullano. La
-scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti;
-`VIEWER` e `ADMIN` leggono tutto e non approvano. Lo schema è gestito da Flyway su PostgreSQL 18
-(migrazioni `V1`–`V7`). Il piano completo è in `TASK.md`.
+né stato di adempimento**. Un ordine con merce già registrata **non si annulla** (`409
+order_has_deliveries`): il fatto contraddirebbe lo stato, e la strada è la contestazione. I totali
+delle offerte non sono memorizzati (si calcolano in lettura), quelli degli ordini sì e vengono
+riverificati prima dell'approvazione; anche i tempi promessi sono copiati nell'ordine, così la data
+promessa non cambia se cambia l'offerta. Quattro indicatori per fornitore — puntualità sulla data
+promessa, fill rate, lead time medio e tasso di incidenti — si calcolano a richiesta su una finestra
+di date (default: ultimi 90 giorni), ogni voce espone numeratore e denominatore, e **un denominatore
+zero vale `null`, non `0`**. L'elenco è ordinato per nome del fornitore: nessuna classifica e nessun
+punteggio sintetico. Fornitori e prodotti non si cancellano: si disattivano; offerte e ordini non si
+cancellano: si ritirano o si annullano. La scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`,
+con il `BUYER` limitato ai propri documenti; `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo
+schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V8`). Il piano completo è in `TASK.md`.
 
 ## Stack
 
@@ -228,6 +235,20 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/incidents/<uuid-inci
   -Headers @{ Authorization = "Bearer $($login.accessToken)" } `
   -ContentType 'application/json' `
   -Body '{"note":"Il fornitore ha sostituito i colli danneggiati"}'
+
+# KPI per fornitore: senza date vale l'ultimo trimestre (90 giorni, estremi inclusi)
+# ogni voce espone value, numerator e denominator; denominator 0 => value null
+Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers?page=0&size=20&sort=supplierName,asc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# finestra esplicita su data di approvazione (UTC, estremi inclusi): from > to risponde 400
+Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers?from=2026-09-01&to=2026-11-30' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# dettaglio: le stesse metriche più i conteggi (ordini approvati, completati, con consegna,
+# righe sommate dal fill rate, incidenti per tipo e incidenti aperti)
+Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitore>?from=2026-09-01&to=2026-11-30' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 ```
 
 | Endpoint | Chi può | Note |
@@ -256,12 +277,14 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/incidents/<uuid-inci
 | `POST /api/v1/orders` | `PROCUREMENT_MANAGER`, `BUYER` | crea l'ordine da un'offerta `SELECTED`: numero, stato, righe e totali li assegna il server (`409 offer_not_selected`, `409 order_already_exists`); `subtotal` e `totalAmount` inviati dal client sono ignorati |
 | `POST /api/v1/orders/{id}/submit` | `PROCUREMENT_MANAGER`, `BUYER` | `DRAFT` → `PENDING_APPROVAL`; richiede righe e totali coerenti (`409 order_not_submittable`, `409 order_totals_mismatch`), altrimenti `409 invalid_state_transition` |
 | `POST /api/v1/orders/{id}/approve`, `POST /api/v1/orders/{id}/reject` | solo `PROCUREMENT_MANAGER` | approvazione a un solo livello: chi ha creato l'ordine non può approvarlo (`409 self_approval_forbidden`); il rifiuto richiede una motivazione (`400 rejection_reason_required`); stato diverso da `PENDING_APPROVAL` → `409` |
-| `POST /api/v1/orders/{id}/cancel` | `PROCUREMENT_MANAGER`, `BUYER` | da `DRAFT`, `PENDING_APPROVAL` o `APPROVED`; da `REJECTED` o `CANCELLED` → `409`. Un ordine annullato non è più modificabile e resta leggibile |
+| `POST /api/v1/orders/{id}/cancel` | `PROCUREMENT_MANAGER`, `BUYER` | da `DRAFT`, `PENDING_APPROVAL` o `APPROVED` e **solo senza consegne registrate** (`409 order_has_deliveries`); da `REJECTED` o `CANCELLED` → `409`. Un ordine annullato non è più modificabile e resta leggibile |
 | `POST /api/v1/orders/{id}/deliveries`, `GET /api/v1/orders/{id}/deliveries` | scrittura: `PROCUREMENT_MANAGER`, `BUYER`; lettura: tutti i ruoli autenticati | solo ordini `APPROVED` (`409 order_not_deliverable`); quantità `> 0` e cumulata entro l'ordinato (`409 quantity_exceeds_ordered`, nessuna scrittura parziale); aggiorna `quantity_received` e deriva `PARTIALLY_RECEIVED`/`RECEIVED`. Nel payload non esistono `fulfillmentStatus` né `quantityReceived` |
 | `GET /api/v1/deliveries/{id}` | tutti i ruoli autenticati | dettaglio con righe, prodotto, quantità di questa consegna e note |
 | `POST /api/v1/orders/{id}/incidents`, `GET /api/v1/orders/{id}/incidents` | scrittura: `PROCUREMENT_MANAGER`, `BUYER`; lettura: tutti i ruoli autenticati | `type` e `description` obbligatori; `deliveryId`/`deliveryLineId` facoltativi ma dello **stesso ordine** (`404`/`400` altrimenti); l'incidente nasce `OPEN` e non tocca le quantità |
 | `GET /api/v1/incidents`, `GET /api/v1/incidents/{id}` | tutti i ruoli autenticati | lista paginata con `orderId`, `status`, `type` e ordinamento in whitelist (default `openedAt,desc`) |
 | `POST /api/v1/incidents/{id}/resolve`, `POST /api/v1/incidents/{id}/reject` | `PROCUREMENT_MANAGER`, `BUYER` | nota obbligatoria (`400 resolution_note_required`) → `RESOLVED`/`REJECTED` con chi e quando; da stato diverso da `OPEN` → `409 invalid_state_transition` |
+| `GET /api/v1/reports/suppliers` | tutti i ruoli autenticati | elenco paginato, una voce per fornitore, ordinato **solo** per `supplierName`; finestra `from`/`to` inclusiva su `approved_at` (UTC), default ultimi 90 giorni; `from > to` e `sort` fuori whitelist → `400`; `value` è `null` quando il denominatore è zero |
+| `GET /api/v1/reports/suppliers/{id}` | tutti i ruoli autenticati | le quattro metriche più i conteggi che le compongono (ordini approvati, completati, con consegna, righe, incidenti per tipo, incidenti aperti); fornitore inesistente → `404`. Il modulo è in sola lettura: nessun `POST`, `PUT`, `PATCH` o `DELETE` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 
 ## Test
@@ -270,13 +293,14 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/v1/incidents/<uuid-inci
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (209 test). I test unitari coprono rotazione e reuse detection dei
+Esegue compilazione, test e packaging (216 test). I test unitari coprono rotazione e reuse detection dei
 refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA,
 l'invariante del contatto primario, la macchina a stati e il formato del numero delle richieste di
 offerta, la macchina a stati dell'offerta, il calcolo degli importi (arrotondamento `HALF_UP` a due
 decimali e totale come somma delle righe), le due macchine a stati dell'ordine con la
 **derivazione dell'adempimento dalle quantità**, il formato del numero
-`PO-anno-######`, la macchina a stati dell'incidente e l'escaping del termine di ricerca. I test API e
+`PO-anno-######`, la macchina a stati dell'incidente, l'escaping del termine di ricerca e
+l'arrotondamento dei KPI (quattro decimali, denominatore zero → `null`). I test API e
 d'integrazione avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
 casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
 altrimenti i test falliscono e non vengono saltati in silenzio. I cicli delle offerte, degli
@@ -287,7 +311,9 @@ solo esito e due consegne simultanee non devono mai superare la quantità ordina
 verificano inoltre che lo snapshot non cambi quando cambiano offerta, riga della richiesta o prodotto,
 e che l'auto-approvazione sia rifiutata anche quando il creatore è un `PROCUREMENT_MANAGER`; per le
 consegne, che una richiesta rifiutata non lasci tracce, che `RECEIVED` compaia solo con tutte le righe
-complete e che un incidente non modifichi quantità o adempimento. I test che
+complete e che un incidente non modifichi quantità o adempimento. I KPI sono verificati su un dataset
+costruito con le API reali — un fornitore puntuale, uno in ritardo, uno parziale con incidenti, uno con
+un ordine annullato e uno senza consegne — asserendo i **numeri attesi**, non solo gli status. I test che
 ragionano sulle scadenze usano la data **UTC** dell'applicazione, non quella del fuso locale: la suite
 resta verde anche fra mezzanotte e l'una, quando i due fusi sono in giorni diversi. Solo i test:
 `.\mvnw -B test`.
@@ -306,7 +332,7 @@ src/main/java/com/supplierops
   order/{domain,dto,repository,service,web}
   delivery/{domain,dto,repository,service,web}
   incident/{domain,dto,repository,service,web}
-  report
+  report/{domain,dto,repository,service,web}
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
@@ -316,6 +342,7 @@ src/main/resources
   db/migration/V5__offers.sql        offerte, righe d'offerta e selezione unica
   db/migration/V6__purchase_orders.sql ordini, righe con snapshot e approvazione
   db/migration/V7__deliveries_incidents.sql consegne, righe di consegna e incidenti
+  db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 compose.yaml                         PostgreSQL 18 + volume + healthcheck
 .github/workflows/ci.yml             build e test su push e pull request

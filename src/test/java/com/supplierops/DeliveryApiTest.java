@@ -119,12 +119,12 @@ class DeliveryApiTest extends AbstractDeliveryApiTest {
         assertThat(createDelivery(buyer, orderId, List.of(deliveredLine(lineId, "1"))).status())
                 .isEqualTo(201);
 
-        // Un ordine annullato non è più consegnabile: la merce non è più attesa.
-        assertThat(action(manager, orderId, "cancel").status()).isEqualTo(200);
-        ApiResponse fromCancelled =
-                createDelivery(buyer, orderId, List.of(deliveredLine(lineId, "1")));
-        assertThat(fromCancelled.status()).isEqualTo(409);
-        assertThat(fromCancelled.code()).isEqualTo("order_not_deliverable");
+        // Un ordine con merce già arrivata non si annulla: la merce è un fatto, e "annullato"
+        // significherebbe che l'impegno non esiste più. Lo stato resta quello di prima.
+        ApiResponse fromDelivered = action(manager, orderId, "cancel");
+        assertThat(fromDelivered.status()).isEqualTo(409);
+        assertThat(fromDelivered.code()).isEqualTo("order_has_deliveries");
+        assertThat(orderDetail(buyer, orderId).get("status").asString()).isEqualTo("APPROVED");
         assertThat(deliveryCount(orderId)).isEqualTo(1);
     }
 

@@ -32,11 +32,9 @@ public enum OrderStatus {
     /**
      * Dice se il passaggio a {@code target} è ammesso dalla macchina a stati.
      *
-     * <p>L'annullamento è consentito da ogni stato non terminale, anche dopo l'approvazione e anche
-     * quando è già arrivata della merce: l'annullamento non cancella le consegne, che restano
-     * leggibili con le quantità ricevute, e un ordine non più necessario va chiuso in qualche modo.
-     * Vietarlo dopo la prima consegna richiederebbe uno stato nuovo e un caso d'uso che nessuno ha
-     * chiesto; il dato resta coerente perché le quantità ricevute sono un fatto storico.</p>
+     * <p>L'annullamento è consentito da ogni stato non terminale. Il fatto che esistano consegne non
+     * è uno stato dell'ordine: è un'informazione che vive nelle consegne, quindi il rifiuto è nel
+     * service ({@code order_has_deliveries}) e non qui.</p>
      *
      * @param target stato di destinazione
      * @return {@code true} se la transizione è ammessa

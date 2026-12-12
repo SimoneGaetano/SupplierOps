@@ -57,6 +57,16 @@ public class PurchaseOrderLine extends AuditableEntity {
     @Column(name = "unit_price_snapshot", nullable = false, precision = 19, scale = 4)
     private BigDecimal unitPriceSnapshot;
 
+    /**
+     * Giorni di consegna promessi dal fornitore, copiati dall'offerta alla creazione.
+     *
+     * <p>Serve a calcolare la data promessa di un ordine (approvazione più i tempi dichiarati)
+     * senza rileggere l'offerta, che dopo la selezione non fa più parte del documento. Fa parte
+     * dello snapshot come prezzo e descrizione: è ciò che il fornitore si è impegnato a fare.</p>
+     */
+    @Column(name = "lead_time_days_snapshot", nullable = false)
+    private Integer leadTimeDaysSnapshot;
+
     @Column(name = "quantity_ordered", nullable = false, precision = 18, scale = 4)
     private BigDecimal quantityOrdered;
 
@@ -79,13 +89,14 @@ public class PurchaseOrderLine extends AuditableEntity {
      * @param descriptionSnapshot descrizione al momento della creazione
      * @param unitOfMeasureSnapshot unità di misura al momento della creazione
      * @param unitPriceSnapshot prezzo unitario al momento della creazione
+     * @param leadTimeDaysSnapshot giorni di consegna promessi al momento della creazione
      * @param quantityOrdered quantità ordinata, presa dalla riga della richiesta di offerta
      * @param lineTotal importo della riga, calcolato dal service
      */
     public PurchaseOrderLine(PurchaseOrder purchaseOrder, OfferLine offerLine, Product product,
                              String descriptionSnapshot, UnitOfMeasure unitOfMeasureSnapshot,
-                             BigDecimal unitPriceSnapshot, BigDecimal quantityOrdered,
-                             BigDecimal lineTotal) {
+                             BigDecimal unitPriceSnapshot, Integer leadTimeDaysSnapshot,
+                             BigDecimal quantityOrdered, BigDecimal lineTotal) {
         this.purchaseOrder = Objects.requireNonNull(purchaseOrder, "purchaseOrder");
         this.offerLine = Objects.requireNonNull(offerLine, "offerLine");
         this.product = Objects.requireNonNull(product, "product");
@@ -93,6 +104,8 @@ public class PurchaseOrderLine extends AuditableEntity {
         this.unitOfMeasureSnapshot =
                 Objects.requireNonNull(unitOfMeasureSnapshot, "unitOfMeasureSnapshot");
         this.unitPriceSnapshot = Objects.requireNonNull(unitPriceSnapshot, "unitPriceSnapshot");
+        this.leadTimeDaysSnapshot =
+                Objects.requireNonNull(leadTimeDaysSnapshot, "leadTimeDaysSnapshot");
         this.quantityOrdered = Objects.requireNonNull(quantityOrdered, "quantityOrdered");
         this.lineTotal = Objects.requireNonNull(lineTotal, "lineTotal");
         // La quantità ricevuta nasce a zero: la scriverà la registrazione delle consegne.
@@ -121,6 +134,10 @@ public class PurchaseOrderLine extends AuditableEntity {
 
     public BigDecimal getUnitPriceSnapshot() {
         return unitPriceSnapshot;
+    }
+
+    public Integer getLeadTimeDaysSnapshot() {
+        return leadTimeDaysSnapshot;
     }
 
     public BigDecimal getQuantityOrdered() {

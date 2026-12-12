@@ -132,6 +132,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> kpiSupport = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '8'");
+
+        assertThat(kpiSupport)
+                .containsEntry("version", "8")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -171,10 +179,26 @@ class DatabaseIntegrationTest {
                  where table_schema = 'public' and table_name in ('delivery', 'delivery_line', 'incident')
                 """, Integer.class)).isEqualTo(3);
 
+        // M8 aggiunge due colonne, non tabelle: i tempi promessi sulle righe (obbligatori, perché
+        // ogni riga nasce da una riga d'offerta che li dichiara) e l'istante di annullamento
+        // sull'ordine (facoltativo, valorizzato solo dallo stato CANCELLED).
+        assertThat(jdbcTemplate.queryForObject("""
+                select is_nullable from information_schema.columns
+                 where table_schema = 'public'
+                   and table_name = 'purchase_order_line'
+                   and column_name = 'lead_time_days_snapshot'
+                """, String.class)).isEqualTo("NO");
+        assertThat(jdbcTemplate.queryForObject("""
+                select is_nullable from information_schema.columns
+                 where table_schema = 'public'
+                   and table_name = 'purchase_order'
+                   and column_name = 'cancelled_at'
+                """, String.class)).isEqualTo("YES");
+
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("7");
+        assertThat(current.getVersion().getVersion()).isEqualTo("8");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -445,6 +469,18 @@ class DatabaseIntegrationTest {
                 """, lineId.toString()))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
+        // I tempi promessi sono uno snapshot obbligatorio e non possono essere negativi.
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order_line set lead_time_days_snapshot = -1
+                 where id = cast(? as uuid)
+                """, lineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("""
+                update purchase_order_line set lead_time_days_snapshot = null
+                 where id = cast(? as uuid)
+                """, lineId.toString()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
         assertThatThrownBy(() -> insertOrderLine(orderId, secondOfferLineId, secondProductId,
                 "0", "4", "0"))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -670,10 +706,10 @@ class DatabaseIntegrationTest {
         jdbcTemplate.update("""
                 insert into purchase_order_line
                     (id, purchase_order_id, offer_line_id, product_id, description_snapshot,
-                     unit_of_measure_snapshot, unit_price_snapshot, quantity_ordered, line_total,
-                     created_at, updated_at)
+                     unit_of_measure_snapshot, unit_price_snapshot, lead_time_days_snapshot,
+                     quantity_ordered, line_total, created_at, updated_at)
                 values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid),
-                        'Viti', 'PIECE', cast(? as numeric), cast(? as numeric), cast(? as numeric),
+                        'Viti', 'PIECE', cast(? as numeric), 3, cast(? as numeric), cast(? as numeric),
                         now(), now())
                 """, id.toString(), orderId.toString(), offerLineId.toString(), productId.toString(),
                 unitPrice, quantityOrdered, lineTotal);
@@ -685,10 +721,10 @@ class DatabaseIntegrationTest {
         jdbcTemplate.update("""
                 insert into purchase_order_line
                     (id, purchase_order_id, offer_line_id, product_id, description_snapshot,
-                     unit_of_measure_snapshot, unit_price_snapshot, quantity_ordered, line_total,
-                     created_at, updated_at)
+                     unit_of_measure_snapshot, unit_price_snapshot, lead_time_days_snapshot,
+                     quantity_ordered, line_total, created_at, updated_at)
                 values (cast(? as uuid), cast(? as uuid), cast(? as uuid), cast(? as uuid),
-                        'Viti', ?, cast('1.0000' as numeric), cast('1' as numeric),
+                        'Viti', ?, cast('1.0000' as numeric), 3, cast('1' as numeric),
                         cast('1.00' as numeric), now(), now())
                 """, UUID.randomUUID().toString(), orderId.toString(), offerLineId.toString(),
                 productId.toString(), unitOfMeasure);

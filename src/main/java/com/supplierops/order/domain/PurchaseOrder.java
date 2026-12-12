@@ -85,6 +85,9 @@ public class PurchaseOrder extends AuditableEntity {
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
 
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
     /**
      * Versione per il locking ottimistico.
      *
@@ -173,6 +176,11 @@ public class PurchaseOrder extends AuditableEntity {
         return rejectionReason;
     }
 
+    /** Istante dell'annullamento: valorizzato solo dallo stato {@link OrderStatus#CANCELLED}. */
+    public Instant getCancelledAt() {
+        return cancelledAt;
+    }
+
     /**
      * Sottopone l'ordine ad approvazione.
      *
@@ -221,12 +229,17 @@ public class PurchaseOrder extends AuditableEntity {
     /**
      * Annulla l'ordine: da qui non è più modificabile in alcun modo.
      *
+     * <p>Un ordine con consegne già registrate non arriva qui: la merce è un fatto e "annullato"
+     * significherebbe che l'impegno non esiste più. Il rifiuto vive nel service, che è l'unico a
+     * poter interrogare le consegne.</p>
+     *
      * @param now istante dell'annullamento
      * @throws InvalidStateTransitionException se l'ordine è già rifiutato o annullato
      */
     public void cancel(Instant now) {
         requireTransitionTo(OrderStatus.CANCELLED);
         status = OrderStatus.CANCELLED;
+        cancelledAt = now;
     }
 
     /**

@@ -105,6 +105,9 @@ public enum ApiErrorCode {
     /** Si consegna solo su un ordine approvato: ogni altro stato rifiuta la registrazione. */
     ORDER_NOT_DELIVERABLE("order_not_deliverable"),
 
+    /** L'ordine ha consegne registrate: annullarlo contraddirebbe un fatto già avvenuto. */
+    ORDER_HAS_DELIVERIES("order_has_deliveries"),
+
     /** La quantità cumulata supererebbe quella ordinata: nessuna tolleranza, nessuna scrittura. */
     QUANTITY_EXCEEDS_ORDERED("quantity_exceeds_ordered"),
 

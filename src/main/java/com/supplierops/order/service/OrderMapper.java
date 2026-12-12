@@ -34,7 +34,7 @@ public class OrderMapper {
                 order.getSupplier().getName(), order.getStatus(), order.getFulfillmentStatus(),
                 order.getCurrency(), order.getSubtotal(), order.getTotalAmount(),
                 order.getApprovedBy(), order.getApprovedAt(), order.getRejectionReason(),
-                order.getCreatedAt(), order.getUpdatedAt(),
+                order.getCancelledAt(), order.getCreatedAt(), order.getUpdatedAt(),
                 lines.stream().map(this::toLine).toList());
     }
 
@@ -42,6 +42,7 @@ public class OrderMapper {
         return new OrderLineResponse(line.getId(), line.getOfferLine().getId(),
                 line.getProduct().getId(), line.getProduct().getSku(), line.getDescriptionSnapshot(),
                 line.getUnitOfMeasureSnapshot(), line.getUnitPriceSnapshot(),
-                line.getQuantityOrdered(), line.getLineTotal(), line.getQuantityReceived());
+                line.getLeadTimeDaysSnapshot(), line.getQuantityOrdered(), line.getLineTotal(),
+                line.getQuantityReceived());
     }
 }

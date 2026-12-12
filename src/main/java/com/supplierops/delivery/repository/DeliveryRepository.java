@@ -44,6 +44,15 @@ public interface DeliveryRepository extends JpaRepository<Delivery, UUID> {
     Optional<Delivery> findForActor(@Param("id") UUID id, @Param("ownerId") UUID ownerId);
 
     /**
+     * Dice se l'ordine ha almeno una consegna registrata.
+     *
+     * <p>Serve al modulo ordini attraverso il port {@code DeliveryLookup}: l'annullamento di un
+     * ordine con merce già arrivata deve essere rifiutato. La query non applica l'ambito perché la
+     * chiama un caso d'uso che ha già verificato l'ordine per l'attore corrente.</p>
+     */
+    boolean existsByPurchaseOrderId(UUID orderId);
+
+    /**
      * Consegna di un ordine specifico: serve agli incidenti, che devono poter collegare solo
      * consegne dello stesso ordine.
      */

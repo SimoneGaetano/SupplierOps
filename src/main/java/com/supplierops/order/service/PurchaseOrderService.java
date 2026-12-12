@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.supplierops.common.error.OrderAlreadyExistsException;
+import com.supplierops.common.error.OrderHasDeliveriesException;
 import com.supplierops.common.error.OrderNotSubmittableException;
 import com.supplierops.common.error.OrderTotalsMismatchException;
 import com.supplierops.common.error.OfferNotSelectedException;
@@ -66,17 +67,20 @@ public class PurchaseOrderService {
     private final PurchaseOrderRepository orderRepository;
     private final PurchaseOrderLineRepository lineRepository;
     private final OfferService offerService;
+    private final DeliveryLookup deliveryLookup;
     private final OrderMapper mapper;
     private final Clock clock;
 
     public PurchaseOrderService(PurchaseOrderRepository orderRepository,
                                 PurchaseOrderLineRepository lineRepository,
                                 OfferService offerService,
+                                DeliveryLookup deliveryLookup,
                                 OrderMapper mapper,
                                 Clock clock) {
         this.orderRepository = orderRepository;
         this.lineRepository = lineRepository;
         this.offerService = offerService;
+        this.deliveryLookup = deliveryLookup;
         this.mapper = mapper;
         this.clock = clock;
     }
@@ -121,7 +125,8 @@ public class PurchaseOrderService {
             RfqLine rfqLine = offerLine.getRfqLine();
             lines.add(new PurchaseOrderLine(order, offerLine, rfqLine.getProduct(),
                     rfqLine.getProduct().getName(), rfqLine.getProduct().getUnitOfMeasure(),
-                    offerLine.getUnitPrice(), rfqLine.getQuantityRequested(), lineTotals.get(index)));
+                    offerLine.getUnitPrice(), offerLine.getLeadTimeDays(),
+                    rfqLine.getQuantityRequested(), lineTotals.get(index)));
         }
         lineRepository.saveAll(lines);
         return detail(order);
@@ -194,12 +199,24 @@ public class PurchaseOrderService {
     /**
      * Annulla l'ordine da bozza, in attesa o approvato; rifiutato e annullato sono terminali.
      *
-     * <p>Un ordine annullato non è più modificabile in alcun modo e resta leggibile: è la forma di
+     * <p>Un ordine con <strong>consegne registrate</strong> non si annulla: la merce è arrivata, e
+     * uno stato "annullato" racconterebbe il contrario. Il controllo passa dal port
+     * {@link DeliveryLookup}, perché l'informazione vive nel modulo delle consegne. Lo stato della
+     * macchina a stati viene verificato <em>prima</em> della ricerca delle consegne, così un ordine
+     * già rifiutato risponde con la transizione non ammessa e non con un conflitto sulle consegne.</p>
+     *
+     * <p>Un ordine annullato conserva l'istante dell'annullamento e resta leggibile: è la forma di
      * cancellazione prevista per i documenti con uno storico.</p>
+     *
+     * @throws com.supplierops.common.error.OrderHasDeliveriesException se esistono consegne
      */
     @Transactional
     public OrderDetailResponse cancel(UUID orderId, CurrentActor actor) {
         PurchaseOrder order = requireForActor(orderId, actor);
+        order.requireTransitionTo(OrderStatus.CANCELLED);
+        if (deliveryLookup.hasDeliveries(orderId)) {
+            throw new OrderHasDeliveriesException(order.getNumber());
+        }
         order.cancel(Instant.now(clock));
         return detail(order);
     }

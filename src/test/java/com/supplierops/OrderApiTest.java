@@ -50,9 +50,16 @@ class OrderApiTest extends AbstractOrderApiTest {
         assertThat(line.get("description").asString()).isEqualTo("Viti M6");
         assertThat(line.get("unitOfMeasure").asString()).isEqualTo("PIECE");
         assertThat(line.get("unitPrice").decimalValue()).isEqualByComparingTo("12.3456");
+        // I tempi promessi fanno parte dello snapshot: arrivano dalla riga d'offerta (3 giorni).
+        assertThat(line.get("leadTimeDays").asInt()).isEqualTo(3);
         assertThat(line.get("quantityOrdered").decimalValue()).isEqualByComparingTo("10");
         assertThat(line.get("lineTotal").decimalValue()).isEqualByComparingTo("123.46");
         assertThat(line.get("quantityReceived").decimalValue()).isEqualByComparingTo("0");
+
+        assertThat(jdbcTemplate.queryForObject("""
+                select lead_time_days_snapshot from purchase_order_line
+                 where purchase_order_id = cast(? as uuid)
+                """, Integer.class, order.get("id").asString())).isEqualTo(3);
 
         assertThat(count("purchase_order")).isEqualTo(1);
         assertThat(count("purchase_order_line")).isEqualTo(1);
@@ -234,6 +241,11 @@ class OrderApiTest extends AbstractOrderApiTest {
         ApiResponse cancelled = action(buyer, draftId, "cancel");
         assertThat(cancelled.status()).isEqualTo(200);
         assertThat(cancelled.json().get("status").asString()).isEqualTo("CANCELLED");
+        // L'annullamento lascia una data interrogabile, non solo uno stato.
+        assertThat(cancelled.json().get("cancelledAt").isNull()).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                "select cancelled_at from purchase_order where id = cast(? as uuid)",
+                java.sql.Timestamp.class, draftId)).isNotNull();
         ApiResponse again = action(buyer, draftId, "cancel");
         assertThat(again.status()).isEqualTo(409);
         assertThat(again.code()).isEqualTo("invalid_state_transition");
