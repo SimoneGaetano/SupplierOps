@@ -6,6 +6,12 @@
 # lavoro, che è escluso da Git ed è copiabile da `.env.example`.
 # =====================================================================
 
+server:
+  # In un container la porta la decide la piattaforma: Render imposta PORT (default
+  # 10000), Docker Compose locale usa 8080. L'applicazione ascolta su tutte le
+  # interfacce, come richiesto da un reverse proxy davanti al processo.
+  port: ${PORT:8080}
+
 spring:
   application:
     name: supplierops
@@ -17,9 +23,20 @@ spring:
     import: optional:file:./.env[.properties]
 
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:supplierops}
+    # In locale l'URL si compone da host/porta/nome. Un database gestito che richiede
+    # TLS si configura con SPRING_DATASOURCE_URL (es. ...?sslmode=require): le variabili
+    # d'ambiente hanno precedenza su questo file.
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:supplierops}}
     username: ${POSTGRES_USER:supplierops}
     password: ${POSTGRES_PASSWORD:}
+    # Pool piccolo e dichiarato: il piano gratuito del database gestito limita le
+    # connessioni e la demo non ha bisogno di un pool grande. Cinque connessioni
+    # coprono una singola istanza; il minimo a uno evita di tenere aperte
+    # connessioni che un database con scale-to-zero chiuderebbe comunque.
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
+      connection-timeout: 30000
 
   jpa:
     # Lo schema è di Flyway (vedi TASK.md §6): Hibernate verifica soltanto che le entity
@@ -76,9 +93,16 @@ supplierops:
     # Login: al massimo dieci tentativi per coppia IP+email in una finestra di cinque minuti.
     # Superata la soglia la risposta è 429 con Retry-After; il contatore è in memoria e si azzera
     # al riavvio (una sola istanza). Le proprietà si possono accorciare nei test.
+    #
+    # Dietro un reverse proxy l'IP del socket è quello del proxy. `trust-forwarded-for` abilita la
+    # lettura di X-Forwarded-For: va attivato solo quando il processo non è raggiungibile
+    # direttamente (come su Render) e l'header è aggiunto da un proxy fidato. Si legge il valore
+    # più a destra (aggiunto dal proxy), non il primo, che il client può falsificare.
     login-rate-limit:
       max-attempts: 10
       window: 5m
+      trust-forwarded-for: ${SUPPLIEROPS_TRUST_FORWARDED_FOR:false}
+      trusted-proxy-count: ${SUPPLIEROPS_TRUSTED_PROXY_COUNT:1}
 
     # Pulizia giornaliera dei refresh token scaduti o revocati da più di trenta giorni.
     # Il job è disattivato nei test, che chiamano direttamente il metodo del service.
@@ -96,6 +120,14 @@ supplierops:
     admin:
       email: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL:}
       password: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD:}
+
+  # Dati dimostrativi: spenti di default, attivabili con SUPPLIEROPS_DEMO_SEED=true.
+  # Non sono una migrazione e non toccano lo schema: passano dai service e sono
+  # idempotenti per email, SKU e partita IVA. La password è finta e viene pubblicata
+  # nel README; se non è impostata il seeder usa un valore dimostrativo noto.
+  demo:
+    seed: ${SUPPLIEROPS_DEMO_SEED:false}
+    password: ${SUPPLIEROPS_DEMO_PASSWORD:}
 
 # OpenAPI/Swagger UI: attivi di default, spegnibili con SPRINGDOC_ENABLED=false.
 # La descrizione copre solo /api/v1/** e dichiara lo schema bearer.

@@ -1,5 +1,6 @@
 package com.supplierops.supplier.repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -24,6 +25,9 @@ import com.supplierops.supplier.domain.Supplier;
 public interface SupplierRepository extends JpaRepository<Supplier, UUID> {
 
     boolean existsByVatNumber(String vatNumber);
+
+    /** Fornitore per partita IVA normalizzata: serve alla verifica di idempotenza del seeder. */
+    Optional<Supplier> findByVatNumber(String vatNumber);
 
     /** Usato in modifica: la partita IVA può restare quella attuale senza entrare in conflitto con sé stessa. */
     boolean existsByVatNumberAndIdNot(String vatNumber, UUID id);

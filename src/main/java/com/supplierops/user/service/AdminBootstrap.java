@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 import com.supplierops.common.error.WeakPasswordException;
@@ -27,6 +28,7 @@ import com.supplierops.user.repository.AppUserRepository;
  * policy interrompe l'avvio: è una configurazione errata, non un caso da ignorare in silenzio.</p>
  */
 @Component
+@Order(0)
 @EnableConfigurationProperties(BootstrapAdminProperties.class)
 public class AdminBootstrap implements ApplicationRunner {
 

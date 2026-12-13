@@ -1,18 +1,31 @@
-# PostgreSQL 18 per lo sviluppo locale e la demo.
+# SupplierOps — demo locale riproducibile: PostgreSQL 18 + applicazione.
 #
-# Avvio:   docker compose up -d
-# Log:     docker compose logs -f postgres
+# Avvio completo (database + app, un solo comando):
+#   docker compose up --build
+#   poi aprire http://localhost:8080/swagger-ui/index.html
+#
+# Solo database (per lanciare l'app fuori da Docker con .\mvnw spring-boot:run):
+#   docker compose up -d postgres
+#   (equivale al vecchio comportamento; non serve un profilo Compose: i servizi
+#    senza `profiles` partono sempre, quindi un profilo non potrebbe escludere
+#    l'app da `docker compose up` senza toglierla anche dall'avvio completo)
+#
+# Log:     docker compose logs -f app
 # Stop:    docker compose down            (i dati restano nel volume)
 # Reset:   docker compose down -v         (cancella volume e dati)
 #
 # I valori arrivano dal file `.env` (escluso da Git, copiabile da `.env.example`).
+# La porta host dell'app è APP_PORT (default 8080); quella del database è
+# POSTGRES_PORT (default 5432). Nessun segreto è scritto in questo file.
 
 name: supplierops
 
 services:
   postgres:
     image: postgres:18-alpine
-    container_name: supplierops-postgres
+    # Nomi sovrascrivibili: permettono di affiancare una seconda pila (per esempio
+    # una prova isolata) senza fermare il database di sviluppo già in esecuzione.
+    container_name: ${POSTGRES_CONTAINER_NAME:-supplierops-postgres}
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-supplierops}
       POSTGRES_USER: ${POSTGRES_USER:-supplierops}
@@ -30,6 +43,42 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: supplierops-app:local
+    container_name: ${APP_CONTAINER_NAME:-supplierops-app}
+    depends_on:
+      postgres:
+        # L'app parte solo quando il database accetta connessioni: Flyway non deve
+        # ritentare contro un servizio che non è ancora pronto.
+        condition: service_healthy
+    environment:
+      # Dentro la rete Compose il database si chiama `postgres`, non `localhost`.
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-supplierops}
+      POSTGRES_USER: ${POSTGRES_USER:-supplierops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definisci POSTGRES_PASSWORD in .env (vedi .env.example)}
+      SUPPLIEROPS_JWT_SECRET: ${SUPPLIEROPS_JWT_SECRET:?definisci SUPPLIEROPS_JWT_SECRET in .env (vedi .env.example)}
+      SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL:-}
+      SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD:-}
+      SPRINGDOC_ENABLED: ${SPRINGDOC_ENABLED:-true}
+      # La demo locale nasce con i dati dimostrativi: mettere false per un database vuoto.
+      SUPPLIEROPS_DEMO_SEED: ${SUPPLIEROPS_DEMO_SEED:-true}
+      SUPPLIEROPS_DEMO_PASSWORD: ${SUPPLIEROPS_DEMO_PASSWORD:-}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
+      DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-1}
+      # In locale non c'è un proxy: l'IP del socket è affidabile.
+      SUPPLIEROPS_TRUST_FORWARDED_FOR: ${SUPPLIEROPS_TRUST_FORWARDED_FOR:-false}
+      SUPPLIEROPS_TRUSTED_PROXY_COUNT: ${SUPPLIEROPS_TRUSTED_PROXY_COUNT:-1}
+      # Porta interna del container; l'app legge PORT (in Render la imposta la piattaforma).
+      PORT: 8080
+    ports:
+      - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
 
 volumes:

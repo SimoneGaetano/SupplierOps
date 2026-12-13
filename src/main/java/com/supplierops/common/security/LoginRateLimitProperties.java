@@ -13,7 +13,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param maxAttempts tentativi ammessi per coppia IP+email in una finestra (default 10)
  * @param window durata della finestra fissa (default 5 minuti)
+ * @param trustForwardedFor se leggere {@code X-Forwarded-For} invece dell'IP del socket
+ * @param trustedProxyCount numero di proxy fidati davanti all'applicazione (default 1)
  */
 @ConfigurationProperties(prefix = "supplierops.security.login-rate-limit")
-public record LoginRateLimitProperties(int maxAttempts, Duration window) {
+public record LoginRateLimitProperties(int maxAttempts, Duration window, boolean trustForwardedFor,
+                                       int trustedProxyCount) {
 }

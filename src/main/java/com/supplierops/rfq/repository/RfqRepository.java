@@ -49,4 +49,12 @@ public interface RfqRepository extends JpaRepository<Rfq, UUID> {
     /** Progressivo del numero leggibile; i valori consumati non vengono riutilizzati. */
     @Query(value = "select nextval('rfq_number_sequence')", nativeQuery = true)
     long nextNumber();
+
+    /**
+     * Prima richiesta con questo titolo, senza distinzione di maiuscole.
+     *
+     * <p>Serve alla verifica di idempotenza del seeder dimostrativo: il titolo è un marcatore
+     * univoco, non una chiave di dominio. Nessun endpoint applicativo usa questo metodo.</p>
+     */
+    Optional<Rfq> findFirstByTitleIgnoreCase(String title);
 }

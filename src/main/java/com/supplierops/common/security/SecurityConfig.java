@@ -125,7 +125,8 @@ public class SecurityConfig {
                                             JwtAuthenticationConverter jwtAuthenticationConverter,
                                             LoginAttemptLimiter loginAttemptLimiter,
                                             ProblemResponseWriter problemResponseWriter,
-                                            JsonMapper jsonMapper) throws Exception {
+                                            JsonMapper jsonMapper,
+                                            LoginRateLimitProperties loginRateLimitProperties) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -133,7 +134,8 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // Il rate limit del login deve precedere qualunque lavoro di autenticazione.
-                .addFilterBefore(new LoginRateLimitFilter(loginAttemptLimiter, problemResponseWriter, jsonMapper),
+                .addFilterBefore(new LoginRateLimitFilter(loginAttemptLimiter, problemResponseWriter,
+                                jsonMapper, loginRateLimitProperties),
                         UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         // Login, refresh e logout sono gli ingressi senza access token: il logout

@@ -5,7 +5,7 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M9 — Consolidamento backend.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M10 — Deployment e demo.** L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
@@ -44,11 +44,60 @@ scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitat
 `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo schema è gestito da Flyway su PostgreSQL 18
 (migrazioni `V1`–`V8`). Il piano completo è in `TASK.md`.
 
+## Demo
+
+**Demo online:** il repository è pronto per il deploy su Render con il Blueprint `render.yaml` e un
+database PostgreSQL 18 gestito su Neon (regione Francoforte). L'URL previsto dal Blueprint è
+`https://supplierops-demo.onrender.com`; **il servizio non è ancora attivo** finché non viene eseguito
+il primo deploy con un account Render e un progetto Neon. La demo locale è la stessa applicazione:
+
+```powershell
+Copy-Item .env.example .env      # impostare POSTGRES_PASSWORD e SUPPLIEROPS_JWT_SECRET
+docker compose up --build
+# http://localhost:8080/swagger-ui/index.html
+```
+
+**Credenziali demo** (database e dati **finti**, il database è **usa-e-getta**: non inserire dati reali):
+
+| Ruolo | Email | Password |
+|---|---|---|
+| `PROCUREMENT_MANAGER` | `pm1@demo.supplierops.example` | `Demo-Password-2026!` |
+| `PROCUREMENT_MANAGER` | `pm2@demo.supplierops.example` | `Demo-Password-2026!` |
+| `BUYER` | `buyer@demo.supplierops.example` | `Demo-Password-2026!` |
+| `VIEWER` | `viewer@demo.supplierops.example` | `Demo-Password-2026!` |
+
+Il seeder crea, con `SUPPLIEROPS_DEMO_SEED=true`: due `PROCUREMENT_MANAGER`, un `BUYER`, un `VIEWER`,
+tre fornitori, quattro prodotti, una richiesta di offerta inviata con due offerte presentate, la
+selezione della vincitrice, un ordine approvato da un PM diverso dal buyer, una consegna parziale
+(`PARTIALLY_RECEIVED`) e un incidente aperto. È idempotente: riavviare l'applicazione non duplica nulla.
+Per un database vuoto impostare `SUPPLIEROPS_DEMO_SEED=false`.
+
+**Cold start:** sul piano gratuito Render spegne il servizio dopo 15 minuti senza traffico; la prima
+richiesta successiva può richiedere circa un minuto. Non è un guasto. **Rate limit:** il login accetta
+dieci tentativi ogni cinque minuti per coppia IP+email; l'undicesimo risponde `429` con `Retry-After`.
+Dietro il proxy di Render l'IP del client viene letto da `X-Forwarded-For` (il valore aggiunto dal
+proxy), attivando `SUPPLIEROPS_TRUST_FORWARDED_FOR=true`; in locale l'opzione resta spenta.
+
+**Smoke test** (URL, utente e password da argomenti o variabili; nessun segreto nel repository):
+
+```powershell
+.\scripts\smoke-test.ps1 -BaseUrl http://localhost:8080 `
+    -Email buyer@demo.supplierops.example -Password 'Demo-Password-2026!'
+# bash: bash scripts/smoke-test.sh http://localhost:8080 buyer@demo.supplierops.example 'Demo-Password-2026!'
+```
+
+**Deploy su Render + Neon (da eseguire con i propri account):** creare un progetto Neon con
+PostgreSQL 18 in `aws-eu-central-1` (Francoforte), quindi applicare `render.yaml` su Render e compilare
+le variabili `sync: false` con la URL JDBC di Neon (con `sslmode=require`), utente e password. Il
+segreto JWT viene generato da Render. Dopo il primo deploy, l'URL va riportato qui.
+
 ## Stack
 
 - Java 21, Spring Boot 4.2.0 (Web MVC, Data JPA/Hibernate, Flyway, Actuator)
 - Spring Security 7 come resource server JWT (HS256) + Bean Validation
 - PostgreSQL 18 in Docker Compose; lo schema è gestito solo da Flyway (`ddl-auto=validate`)
+- Docker multi-stage (JRE 21 Temurin, utente non root, healthcheck) e Docker Compose
+- Demo pubblica prevista su Render (container) con PostgreSQL 18 gestito su Neon
 - OpenAPI 3 / Swagger UI con springdoc 3.2.1, schema `bearer` documentato
 - Maven Wrapper (`mvnw`): non serve Maven installato
 - JUnit 5 + Mockito + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
@@ -66,14 +115,11 @@ scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitat
 Copy-Item .env.example .env      # bash: cp .env.example .env
 #    poi impostare POSTGRES_PASSWORD e SUPPLIEROPS_JWT_SECRET dentro .env
 
-# 2. database PostgreSQL 18
-docker compose up -d
+# 2. database PostgreSQL 18 + applicazione (un solo comando)
+docker compose up --build
 docker compose ps                # attendere lo stato "healthy"
 
-# 3. applicazione (Spring legge .env da solo, non serve esportare variabili)
-.\mvnw spring-boot:run           # bash: ./mvnw spring-boot:run
-
-# 4. verifica
+# 3. verifica
 Invoke-RestMethod http://localhost:8080/actuator/health
 # documentazione interattiva
 #   http://localhost:8080/swagger-ui/index.html
@@ -83,8 +129,24 @@ Invoke-RestMethod http://localhost:8080/actuator/health
 `GET /actuator/health` risponde `200` con `{"status":"UP"}`: lo stato complessivo è pubblico, i
 dettagli dei componenti non vengono esposti. Swagger UI e la descrizione OpenAPI sono pubbliche
 finché `SPRINGDOC_ENABLED` non vale `false`.
-Se la porta 8080 è occupata: `.\mvnw spring-boot:run "-Dspring-boot.run.arguments=--server.port=8090"`.
-Stop del database: `docker compose down` (i dati restano nel volume); `docker compose down -v` li cancella.
+
+Se la porta 8080 è occupata, cambiare solo la porta dell'host:
+`$env:APP_PORT=8090; docker compose up --build` (la porta interna resta 8080).
+Stop: `docker compose down` (i dati restano nel volume); `docker compose down -v` li cancella.
+
+**Solo database**, per lanciare l'applicazione fuori da Docker:
+
+```powershell
+docker compose up -d postgres
+.\mvnw spring-boot:run           # bash: ./mvnw spring-boot:run
+```
+
+**Costruzione dell'immagine senza Compose:**
+
+```powershell
+docker build -t supplierops-app:local .
+# il container richiede le stesse variabili d'ambiente dell'applicazione
+```
 
 **Senza `SUPPLIEROPS_JWT_SECRET` (almeno 32 byte) l'applicazione non parte**: è una scelta
 deliberata, per non firmare token con un segreto debole o assente. Al primo avvio, se il database
@@ -99,17 +161,27 @@ Nessuna credenziale è presente nel repository.
 | `POSTGRES_DB` | nome del database | `supplierops` |
 | `POSTGRES_USER` | utente del database | `supplierops` |
 | `POSTGRES_PASSWORD` | password del database | **nessuno**: obbligatoria in `.env` |
-| `POSTGRES_PORT` | porta esposta dall'host | `5432` |
-| `POSTGRES_HOST` | host usato dall'applicazione | `localhost` |
+| `POSTGRES_PORT` | porta del database (host in locale, interna in Compose) | `5432` |
+| `POSTGRES_HOST` | host usato dall'applicazione | `localhost`; in Compose `postgres` |
+| `SPRING_DATASOURCE_URL` | URL JDBC completo, per un database gestito con TLS | composto da host/porta/nome |
 | `SUPPLIEROPS_JWT_SECRET` | segreto HMAC degli access token (≥ 32 byte) | **nessuno**: l'avvio fallisce senza |
 | `SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL` | email del primo admin | vuota: nessun bootstrap |
 | `SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD` | password del primo admin (≥ 12 caratteri) | vuota: nessun bootstrap |
 | `SPRINGDOC_ENABLED` | espone `/v3/api-docs` e Swagger UI | `true`; con `false` entrambi rispondono `404` |
+| `SUPPLIEROPS_DEMO_SEED` | crea i dati dimostrativi all'avvio | `false`; in Compose `true` |
+| `SUPPLIEROPS_DEMO_PASSWORD` | password comune delle utenze demo | vuota: valore dimostrativo del README |
+| `APP_PORT` | porta host dell'app in Compose | `8080` |
+| `DB_POOL_MAX_SIZE` | connessioni massime Hikari | `5`; nel Blueprint Render `3` |
+| `DB_POOL_MIN_IDLE` | connessioni minime inattive | `1` |
+| `SUPPLIEROPS_TRUST_FORWARDED_FOR` | legge `X-Forwarded-For` per l'IP del rate limit | `false`; su Render `true` |
+| `SUPPLIEROPS_TRUSTED_PROXY_COUNT` | numero di proxy fidati davanti all'app | `1` |
+| `PORT` | porta di ascolto dell'applicazione | `8080`; Render la imposta |
 
 Le variabili di ambiente hanno precedenza su `.env`; nessuna credenziale reale è nel repository
-(`.env.example` contiene solo segnaposto). Durate dei token, issuer, audience, rate limit del login
-e schedulazione della pulizia dei refresh token si trovano in `src/main/resources/application.yml`
-sotto `supplierops.security`.
+(`.env.example` contiene solo segnaposto). Per un database gestito che richiede TLS si imposta
+`SPRING_DATASOURCE_URL` con `?sslmode=require`; in locale resta l'URL costruito da host, porta e nome.
+Durate dei token, issuer, audience, rate limit del login, proxy e schedulazione della pulizia dei
+refresh token si trovano in `src/main/resources/application.yml` sotto `supplierops.security`.
 
 ## API
 
@@ -322,7 +394,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**295 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**300 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
 il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
@@ -343,7 +415,11 @@ approvazioni dello stesso ordine, due consegne simultanee, due invii e due annul
 ordine devono produrre un solo esito positivo; l'esito è verificato sul database, non solo sui codici,
 senza `Thread.sleep`. Il rate limit è provato con dieci tentativi e l'undicesimo `429` senza attendere
 cinque minuti; la pulizia dei refresh token è provata chiamando direttamente il metodo del service
-con token costruiti. I test che ragionano sulle scadenze usano la data **UTC** dell'applicazione, non
+con token costruiti. Il **seeder dimostrativo** è provato su PostgreSQL 18 reale con il seed attivo:
+conta le entità, verifica gli stati (RFQ `AWARDED`, offerta `SELECTED`, ordine `APPROVED`, adempimento
+`PARTIALLY_RECEIVED`, incidente `OPEN`) e lo esegue altre due volte per dimostrare l'idempotenza. Il
+**resolver dell'IP** del rate limit è coperto da unit test: header assente, valore falsificato dal
+client, un proxy e due proxy. I test che ragionano sulle scadenze usano la data **UTC** dell'applicazione, non
 quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una. Solo i test:
 `.\mvnw -B test`.
 
@@ -362,6 +438,7 @@ src/main/java/com/supplierops
   delivery/{domain,dto,repository,service,web}
   incident/{domain,dto,repository,service,web}
   report/{domain,dto,repository,service,web}
+  demo/                              seeder dimostrativo (infrastruttura, non dominio)
 src/main/resources
   application.yml                    configurazione (nessun segreto)
   db/migration/V1__initial_baseline.sql
@@ -373,20 +450,36 @@ src/main/resources
   db/migration/V7__deliveries_incidents.sql consegne, righe di consegna e incidenti
   db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
 src/test/java/com/supplierops         unit test e test API/Testcontainers
-compose.yaml                         PostgreSQL 18 + volume + healthcheck
-.github/workflows/ci.yml             build e test su push e pull request
+Dockerfile                          immagine multi-stage (JRE 21 Temurin, non root, healthcheck)
+.dockerignore                       contesto di build senza segreti, docs e target
+compose.yaml                        PostgreSQL 18 + applicazione + volume + healthcheck
+render.yaml                         Blueprint Render (container + variabili, nessun segreto)
+scripts/smoke-test.ps1              smoke test PowerShell (health, login, chiamata protetta, KPI)
+scripts/smoke-test.sh               smoke test bash equivalente
+.github/workflows/ci.yml            build e test su push e pull request
 ```
 
 Ogni modulo ha i sottopackage `web`, `service`, `repository`, `domain`, `dto` e non accede ai
-repository degli altri moduli. Requisiti, architettura, invarianti di dominio e roadmap sono in
-`TASK.md`; la descrizione OpenAPI è generata dal codice e disponibile su `/v3/api-docs`.
+repository degli altri moduli; `demo` è infrastruttura e scrive solo passando dai service. Requisiti,
+architettura, invarianti di dominio e roadmap sono in `TASK.md`; la descrizione OpenAPI è generata dal
+codice e disponibile su `/v3/api-docs`.
 
 ## Limiti noti
 
 - **Rate limit per istanza.** Il contatore del login vive in memoria: con più repliche il conteggio
   non è condiviso e si azzera al riavvio. È una scelta deliberata per non introdurre Redis o un
-  reverse proxy in una demo a istanza singola. L'IP usato è `request.getRemoteAddr()`: dietro un
-  reverse proxy senza header forwarded sarebbe l'IP del proxy.
+  reverse proxy in una demo a istanza singola. L'IP è `request.getRemoteAddr()`; dietro un proxy
+  fidato si legge `X-Forwarded-For` solo con `SUPPLIEROPS_TRUST_FORWARDED_FOR=true` e si prende il
+  valore aggiunto dal proxy (a destra). Se l'app fosse raggiungibile direttamente, un client potrebbe
+  falsificare l'header: per questo l'opzione è spenta di default.
+- **Cold start della demo.** Sul piano gratuito Render spegne il servizio dopo 15 minuti senza
+  traffico e la prima richiesta può richiedere circa un minuto. Non è un guasto.
+- **Demo e database free.** La demo pubblica non è ancora attiva: il repository contiene il Blueprint
+  e i comandi, ma il primo deploy richiede account Render e Neon. Il database free ha limiti di spazio,
+  connessioni e ore di calcolo; i dati sono finti e il database è usa-e-getta. Le credenziali demo sono
+  pubbliche per scelta: non proteggono dati reali e chiunque può modificare i dati della demo.
+- **Immagine e primo build.** L'immagine è di circa 706 MB e il primo build scarica Maven e le
+  dipendenze; su Render la cache Maven non esiste al primo deploy, quindi la prima build è più lenta.
 - **Pulizia dei refresh token.** Il job giornaliero elimina i token scaduti o revocati da più di 30
   giorni. È l'unica cancellazione fisica del progetto: riguarda dati di sicurezza, non documenti di
   business.
@@ -400,5 +493,5 @@ repository degli altri moduli. Requisiti, architettura, invarianti di dominio e 
   dipende dai fornitori; non esiste un indice dedicato su `purchase_order.approved_at`. Con i volumi
   della demo non serve, e la prima cosa da misurare sarebbe proprio questa.
 - **Fuori dalla v1.** CORS/CSRF definitivi per una SPA, cookie HttpOnly per il refresh, resi e note
-  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN e deployment della demo sono
-  nelle milestone successive.
+  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN, estensione AI/n8n e frontend
+  sono nelle milestone successive. Il deployment della demo è preparato ma non eseguito.

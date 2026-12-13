@@ -1,5 +1,6 @@
 package com.supplierops.catalog.repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -22,6 +23,9 @@ import com.supplierops.catalog.domain.UnitOfMeasure;
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     boolean existsBySku(String sku);
+
+    /** Prodotto per SKU: serve alla verifica di idempotenza del seeder. */
+    Optional<Product> findBySku(String sku);
 
     /** Usato in modifica: lo SKU può restare quello attuale senza entrare in conflitto con sé stesso. */
     boolean existsBySkuAndIdNot(String sku, UUID id);

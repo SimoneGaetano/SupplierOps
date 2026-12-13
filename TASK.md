@@ -303,14 +303,26 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M9, completata sul repository locale**: applicazione Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M10, completata sul repository locale**: applicazione Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V8, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
 Swagger UI attivi di default con interruttore, rate limit del login e pulizia periodica dei refresh
 token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e di concorrenza) è
-verde con **295 test**. La CI va confermata al push.
+verde con **300 test**.
+
+La M10 aggiunge il deployment e la demo: un `Dockerfile` multi-stage con JRE 21 Temurin, utente non root
+e healthcheck; un `docker compose up` che avvia database e applicazione con un comando, mentre
+`docker compose up postgres` avvia il solo database per lo sviluppo; un seeder dimostrativo idempotente
+attivabile con `SUPPLIEROPS_DEMO_SEED=true` (due PM, un buyer, un viewer, tre fornitori, quattro
+prodotti, una richiesta di offerta con due offerte, selezione, ordine approvato, consegna parziale e
+incidente aperto) che passa dai service e non da una migrazione; due script di smoke test; un Blueprint
+`render.yaml` per il deployment su Render con PostgreSQL 18 gestito su Neon. I dati dimostrativi sono
+finti e il database è usa-e-getta: le credenziali demo sono pubblicate nel `README.md`, insieme al cold
+start e al rate limit. Il deployment pubblico e la CI **non sono stati verificati** in questa sessione:
+servono gli account dei provider, il primo deploy e il push.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M10 — deployment e demo.**
+**Prossima azione: eseguire il deploy su Render + Neon, verificare health, OpenAPI, login e una chiamata
+protetta con lo smoke test, aggiornare l'URL nel `README.md` e confermare la CI al push.**

@@ -25,7 +25,7 @@ class LoginAttemptLimiterTest {
     void theWindowAllowsTheConfiguredAttemptsAndThenBlocks() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-12T10:00:00Z"));
         LoginAttemptLimiter limiter = new LoginAttemptLimiter(clock,
-                new LoginRateLimitProperties(2, Duration.ofMinutes(5)));
+                new LoginRateLimitProperties(2, Duration.ofMinutes(5), false, 1));
 
         assertThat(limiter.tryAcquire(IP, EMAIL)).isEmpty();
         assertThat(limiter.tryAcquire(IP, EMAIL)).isEmpty();
@@ -42,7 +42,7 @@ class LoginAttemptLimiterTest {
     void anExpiredWindowStartsAgainWithoutWaiting() {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-12T10:00:00Z"));
         LoginAttemptLimiter limiter = new LoginAttemptLimiter(clock,
-                new LoginRateLimitProperties(1, Duration.ofMinutes(5)));
+                new LoginRateLimitProperties(1, Duration.ofMinutes(5), false, 1));
 
         assertThat(limiter.tryAcquire(IP, EMAIL)).isEmpty();
         assertThat(limiter.tryAcquire(IP, EMAIL)).isPresent();

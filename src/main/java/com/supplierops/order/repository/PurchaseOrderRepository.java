@@ -37,6 +37,9 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, UU
     /** Dice se l'offerta ha già prodotto un ordine. */
     boolean existsByOfferId(UUID offerId);
 
+    /** Ordine prodotto da un'offerta: l'unicità di {@code offer_id} rende il risultato unico. */
+    Optional<PurchaseOrder> findByOfferId(UUID offerId);
+
     /** Elenco paginato: {@code q} cerca su numero e nome del fornitore, {@code status} filtra. */
     @Query("""
             select o from PurchaseOrder o

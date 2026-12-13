@@ -1,0 +1,51 @@
+# Render Blueprint per la demo pubblica.
+#
+# L'applicazione è un container costruito dal Dockerfile; il PostgreSQL è gestito
+# da Neon (regione Francoforte) e non da Render, così la scadenza o il limite di
+# un piano gratuito non porta via l'intera demo.
+#
+# Prerequisiti:
+#   1. creare un progetto Neon in aws-eu-central-1 (Frankfurt) con PostgreSQL 18;
+#   2. creare il servizio da questo Blueprint e compilare le variabili `sync: false`
+#      con la connection string JDBC di Neon (sslmode=require), utente e password.
+#
+# Nessun segreto è scritto qui: `generateValue` crea il segreto JWT al primo deploy,
+# le credenziali del database arrivano dal Dashboard.
+
+services:
+  - type: web
+    name: supplierops-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: commit
+    envVars:
+      # URL JDBC completo di Neon, ad esempio:
+      # jdbc:postgresql://<host>/<db>?sslmode=require
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: SUPPLIEROPS_JWT_SECRET
+        generateValue: true
+      - key: SUPPLIEROPS_DEMO_SEED
+        value: "true"
+      - key: SPRINGDOC_ENABLED
+        value: "true"
+      # Il piano gratuito del database e i 512 MB della istanza Render chiedono un pool
+      # piccolo; il seed resta idempotente e non conserva dati tra un deploy e l'altro.
+      - key: DB_POOL_MAX_SIZE
+        value: "3"
+      - key: DB_POOL_MIN_IDLE
+        value: "1"
+      # Render è un reverse proxy davanti al container: l'IP del rate limit arriva da
+      # X-Forwarded-For, di cui si legge il valore aggiunto dal proxy (un solo hop).
+      - key: SUPPLIEROPS_TRUST_FORWARDED_FOR
+        value: "true"
+      - key: SUPPLIEROPS_TRUSTED_PROXY_COUNT
+        value: "1"

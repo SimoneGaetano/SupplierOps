@@ -1,0 +1,22 @@
+# Contesto di build minimo: codice, pom e wrapper. Il resto non serve all'immagine.
+.git
+.github
+.gitignore
+.gitattributes
+target
+docs
+clinerules
+APPUNTI.md
+TASK.md
+README.md
+render.yaml
+scripts
+.env
+.env.*
+!.env.example
+*.log
+*.hprof
+.idea
+.vscode
+.settings
+*.iml

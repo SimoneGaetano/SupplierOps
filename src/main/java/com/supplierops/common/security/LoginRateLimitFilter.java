@@ -44,12 +44,14 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     private final LoginAttemptLimiter limiter;
     private final ProblemResponseWriter responseWriter;
     private final JsonMapper jsonMapper;
+    private final LoginRateLimitProperties properties;
 
     public LoginRateLimitFilter(LoginAttemptLimiter limiter, ProblemResponseWriter responseWriter,
-                                JsonMapper jsonMapper) {
+                                JsonMapper jsonMapper, LoginRateLimitProperties properties) {
         this.limiter = limiter;
         this.responseWriter = responseWriter;
         this.jsonMapper = jsonMapper;
+        this.properties = properties;
     }
 
     @Override
@@ -63,7 +65,8 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
                                     FilterChain filterChain) throws ServletException, IOException {
         byte[] body = request.getInputStream().readAllBytes();
         String email = emailOf(body);
-        String ipAddress = request.getRemoteAddr();
+        String ipAddress = ClientIpResolver.resolve(request, properties.trustForwardedFor(),
+                properties.trustedProxyCount());
 
         Optional<Duration> retryAfter = limiter.tryAcquire(ipAddress, email);
         if (retryAfter.isPresent()) {
