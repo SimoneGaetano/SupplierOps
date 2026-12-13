@@ -28,6 +28,7 @@ import com.supplierops.user.dto.UpdateUserRequest;
 import com.supplierops.user.dto.UserResponse;
 import com.supplierops.user.service.UserService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -41,6 +42,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/users")
+@Tag(name = "Utenti", description = "Gestione utenti riservata agli amministratori e cambio della propria password")
 public class UserController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

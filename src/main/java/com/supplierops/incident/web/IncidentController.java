@@ -23,6 +23,7 @@ import com.supplierops.incident.dto.IncidentResolutionRequest;
 import com.supplierops.incident.dto.IncidentSummaryResponse;
 import com.supplierops.incident.service.IncidentService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -38,6 +39,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
+@Tag(name = "Incidenti", description = "Elenco, dettaglio e chiusura delle contestazioni con nota obbligatoria")
 public class IncidentController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

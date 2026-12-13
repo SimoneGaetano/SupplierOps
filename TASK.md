@@ -303,12 +303,14 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M2, completata**: applicazione Spring Boot 4.2.0 su Java 21 con PostgreSQL 18,
-migrazioni Flyway V1–V2, autenticazione con access token JWT e refresh token ruotati e revocabili,
-bootstrap sicuro dell'amministratore, gestione utenti minima riservata agli ADMIN, errori uniformi
-anche per 401/403, health/info pubblici senza dettagli. La suite di test (unitaria e API su
-PostgreSQL reale) è verde.
+Il progetto è alla **M9, completata sul repository locale**: applicazione Spring Boot 4.2.0 su Java 21
+con PostgreSQL 18, migrazioni Flyway V1–V8, autenticazione JWT con refresh token ruotati e revocabili,
+bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
+KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
+Swagger UI attivi di default con interruttore, rate limit del login e pulizia periodica dei refresh
+token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e di concorrenza) è
+verde con **295 test**. La CI va confermata al push.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M3 — fornitori e catalogo.**
+**Prossima azione: M10 — deployment e demo.**

@@ -1,6 +1,7 @@
 package com.supplierops.user.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -33,6 +34,12 @@ import com.supplierops.user.repository.RefreshTokenRepository;
  */
 @Service
 public class RefreshTokenService {
+
+    /**
+     * Un token scaduto o revocato resta in database trenta giorni: è il margine per ricostruire una
+     * sessione durante una verifica, poi è solo un dato di sicurezza inutile.
+     */
+    public static final Duration STALE_RETENTION = Duration.ofDays(30);
 
     private final RefreshTokenRepository repository;
     private final RefreshTokenGenerator generator;
@@ -132,6 +139,18 @@ public class RefreshTokenService {
             securityEvents.allRefreshTokensRevoked(userId, reason.name());
         }
         return revoked;
+    }
+
+    /**
+     * Elimina i token scaduti o revocati da più di {@link #STALE_RETENTION}.
+     *
+     * <p>È l'unica cancellazione fisica ammessa nel progetto: riguarda dati di sicurezza, non
+     * documenti di business. Il metodo è transazionale e restituisce il numero di righe rimosse; il
+     * job giornaliero lo chiama, i test lo chiamano direttamente senza aspettare la schedulazione.</p>
+     */
+    @Transactional
+    public int purgeStaleTokens() {
+        return repository.deleteStaleTokens(clock.instant().minus(STALE_RETENTION));
     }
 
     /** Esito dell'emissione iniziale: token in chiaro, famiglia e scadenza assoluta. */

@@ -18,6 +18,7 @@ import com.supplierops.offer.dto.ReplaceOfferLinesRequest;
 import com.supplierops.offer.dto.UpdateOfferRequest;
 import com.supplierops.offer.service.OfferService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -34,6 +35,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/offers")
+@Tag(name = "Offerte", description = "Dettaglio, righe, presentazione e ritiro di un'offerta")
 public class OfferController {
 
     private final OfferService offerService;

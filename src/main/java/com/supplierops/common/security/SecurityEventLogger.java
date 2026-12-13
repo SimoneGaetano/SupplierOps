@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Regole rispettate: nessuna password, nessun token (nemmeno hash), nessun contenuto di
  * richiesta. L'email del login fallito è ripulita da caratteri di controllo per evitare log
- * injection. Il rate limiting non è implementato in M2 (rimandato all'hardening di M9).</p>
+ * injection. Il rate limit del login vive in {@code LoginAttemptLimiter} e
+ * {@code LoginRateLimitFilter}; qui restano gli eventi di sicurezza.</p>
  */
 @Component
 public class SecurityEventLogger {

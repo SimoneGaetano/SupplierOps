@@ -5,48 +5,53 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M8 — KPI e report.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M9 — Consolidamento backend.** L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
 leggibile `RFQ-anno-######`), le **offerte dei fornitori** (registrazione per conto di un fornitore
 invitato, righe con prezzo unitario e tempi di consegna, presentazione con validità obbligatoria,
-ritiro, **confronto** delle offerte in una matrice ordinata per fornitore e **selezione della
-vincitrice**), gli **ordini d'acquisto** (creazione manuale da un'offerta selezionata, numero
-leggibile `PO-anno-######`, **snapshot immutabile** di descrizione, unità di misura, prezzo e tempi
-promessi nelle righe, totali calcolati dal server e memorizzati, ciclo `DRAFT → PENDING_APPROVAL →
-APPROVED | REJECTED` con approvazione a un solo livello riservata a un `PROCUREMENT_MANAGER`
-**diverso da chi ha creato l'ordine**), **consegne** e **incidenti**, e — da questa milestone — i
-**KPI per fornitore** con numeratore e denominatore esposti.
+ritiro, **confronto** in una matrice ordinata per fornitore e **selezione della vincitrice**), gli
+**ordini d'acquisto** (creazione manuale da un'offerta selezionata, numero `PO-anno-######`,
+**snapshot immutabile** di descrizione, unità di misura, prezzo e tempi promessi, totali calcolati
+dal server, ciclo `DRAFT → PENDING_APPROVAL → APPROVED | REJECTED` con approvazione a un solo
+livello riservata a un `PROCUREMENT_MANAGER` **diverso da chi ha creato l'ordine**), **consegne**,
+**incidenti** e **KPI per fornitore** con numeratore e denominatore esposti.
+
+In questa milestone il backend è stato reso **verificabile end-to-end e documentato**: OpenAPI e
+Swagger UI sono attivi di default (spegnibili con `SPRINGDOC_ENABLED=false`, schema `bearer`
+dichiarato), un test unico percorre l'intero ciclo dalla creazione del fornitore ai KPI finali, una
+matrice di sicurezza copre tutte le aree, il `415` usa lo stesso formato `ProblemDetail` degli altri
+errori, il login è protetto da un rate limit in memoria (10 tentativi ogni 5 minuti per coppia
+IP+email, `429` con `Retry-After`) e un job giornaliero elimina i refresh token scaduti o revocati da
+oltre 30 giorni.
 
 Una consegna si registra **solo su un ordine approvato** e porta le quantità arrivate per riga: la
 somma cumulata non supera mai la quantità ordinata, senza alcuna tolleranza (l'eccedenza risponde
 `409` e non scrive nulla, nemmeno sulle righe valide dello stesso invio). L'adempimento dell'ordine
 **non è un campo scrivibile**: passa a `PARTIALLY_RECEIVED` alla prima consegna parziale e a
 `RECEIVED` solo quando **tutte** le righe raggiungono la quantità ordinata. Le consegne non si
-annullano; un errore di registrazione si documenta con un **incidente** (`LATE_DELIVERY`,
-`SHORT_QUANTITY`, `DAMAGED_GOODS`, `WRONG_ITEM`, `OTHER`), collegato all'ordine e, quando serve, a una
-consegna o a una riga: si apre con tipo e descrizione, si chiude con una nota, e **non tocca quantità
-né stato di adempimento**. Un ordine con merce già registrata **non si annulla** (`409
-order_has_deliveries`): il fatto contraddirebbe lo stato, e la strada è la contestazione. I totali
-delle offerte non sono memorizzati (si calcolano in lettura), quelli degli ordini sì e vengono
-riverificati prima dell'approvazione; anche i tempi promessi sono copiati nell'ordine, così la data
-promessa non cambia se cambia l'offerta. Quattro indicatori per fornitore — puntualità sulla data
-promessa, fill rate, lead time medio e tasso di incidenti — si calcolano a richiesta su una finestra
-di date (default: ultimi 90 giorni), ogni voce espone numeratore e denominatore, e **un denominatore
-zero vale `null`, non `0`**. L'elenco è ordinato per nome del fornitore: nessuna classifica e nessun
-punteggio sintetico. Fornitori e prodotti non si cancellano: si disattivano; offerte e ordini non si
-cancellano: si ritirano o si annullano. La scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`,
-con il `BUYER` limitato ai propri documenti; `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo
-schema è gestito da Flyway su PostgreSQL 18 (migrazioni `V1`–`V8`). Il piano completo è in `TASK.md`.
+annullano; un errore di registrazione si documenta con un **incidente**, collegato all'ordine e,
+quando serve, a una consegna o a una riga: si apre con tipo e descrizione, si chiude con una nota, e
+**non tocca quantità né stato di adempimento**. Un ordine con merce già registrata **non si annulla**
+(`409 order_has_deliveries`). I totali delle offerte si calcolano in lettura, quelli degli ordini
+sono memorizzati e riverificati prima dell'approvazione. Quattro indicatori per fornitore —
+puntualità sulla data promessa, fill rate, lead time medio e tasso di incidenti — si calcolano a
+richiesta su una finestra di date (default: ultimi 90 giorni), ogni voce espone numeratore e
+denominatore, e **un denominatore zero vale `null`, non `0`**. Fornitori e prodotti non si
+cancellano: si disattivano; offerte e ordini non si cancellano: si ritirano o si annullano. La
+scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti;
+`VIEWER` e `ADMIN` leggono tutto e non approvano. Lo schema è gestito da Flyway su PostgreSQL 18
+(migrazioni `V1`–`V8`). Il piano completo è in `TASK.md`.
 
 ## Stack
 
 - Java 21, Spring Boot 4.2.0 (Web MVC, Data JPA/Hibernate, Flyway, Actuator)
 - Spring Security 7 come resource server JWT (HS256) + Bean Validation
 - PostgreSQL 18 in Docker Compose; lo schema è gestito solo da Flyway (`ddl-auto=validate`)
+- OpenAPI 3 / Swagger UI con springdoc 3.2.1, schema `bearer` documentato
 - Maven Wrapper (`mvnw`): non serve Maven installato
-- JUnit 5 + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
+- JUnit 5 + Mockito + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
 
 ## Prerequisiti
 
@@ -70,10 +75,14 @@ docker compose ps                # attendere lo stato "healthy"
 
 # 4. verifica
 Invoke-RestMethod http://localhost:8080/actuator/health
+# documentazione interattiva
+#   http://localhost:8080/swagger-ui/index.html
+#   http://localhost:8080/v3/api-docs
 ```
 
 `GET /actuator/health` risponde `200` con `{"status":"UP"}`: lo stato complessivo è pubblico, i
-dettagli dei componenti non vengono esposti.
+dettagli dei componenti non vengono esposti. Swagger UI e la descrizione OpenAPI sono pubbliche
+finché `SPRINGDOC_ENABLED` non vale `false`.
 Se la porta 8080 è occupata: `.\mvnw spring-boot:run "-Dspring-boot.run.arguments=--server.port=8090"`.
 Stop del database: `docker compose down` (i dati restano nel volume); `docker compose down -v` li cancella.
 
@@ -95,15 +104,17 @@ Nessuna credenziale è presente nel repository.
 | `SUPPLIEROPS_JWT_SECRET` | segreto HMAC degli access token (≥ 32 byte) | **nessuno**: l'avvio fallisce senza |
 | `SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL` | email del primo admin | vuota: nessun bootstrap |
 | `SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD` | password del primo admin (≥ 12 caratteri) | vuota: nessun bootstrap |
+| `SPRINGDOC_ENABLED` | espone `/v3/api-docs` e Swagger UI | `true`; con `false` entrambi rispondono `404` |
 
 Le variabili di ambiente hanno precedenza su `.env`; nessuna credenziale reale è nel repository
-(`.env.example` contiene solo segnaposto). Durate dei token, issuer e audience si trovano in
-`src/main/resources/application.yml` sotto `supplierops.security`.
+(`.env.example` contiene solo segnaposto). Durate dei token, issuer, audience, rate limit del login
+e schedulazione della pulizia dei refresh token si trovano in `src/main/resources/application.yml`
+sotto `supplierops.security`.
 
 ## API
 
 Tutte le API sono sotto `/api/v1` e parlano JSON. Gli errori usano il formato Problem Details
-(RFC 9457) con i campi aggiuntivi `code` e `errors[]`, anche per 401 e 403.
+(RFC 9457) con i campi aggiuntivi `code` e `errors[]`, anche per 401, 403, 415 e 429.
 
 ```powershell
 # login: restituisce access token (15 minuti) e refresh token (7 giorni)
@@ -116,9 +127,26 @@ Invoke-RestMethod http://localhost:8080/api/v1/auth/me `
   -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 
 # refresh con rotazione (il refresh token precedente smette di funzionare)
-Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/refresh `
+$rotated = Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/refresh `
   -ContentType 'application/json' `
   -Body "{`"refreshToken`":`"$($login.refreshToken)`"}"
+
+# logout: revoca la sessione (204 anche se il token è già sconosciuto)
+Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/logout `
+  -ContentType 'application/json' `
+  -Body "{`"refreshToken`":`"$($rotated.refreshToken)`"}"
+
+# rate limit del login: 10 tentativi ogni 5 minuti per la stessa coppia IP+email.
+# L'undicesimo risponde 429 con l'header Retry-After (secondi) e code "too_many_attempts";
+# un login riuscito azzera il contatore della propria email.
+try {
+  Invoke-RestMethod -Method Post http://localhost:8080/api/v1/auth/login `
+    -ContentType 'application/json' `
+    -Body '{"email":"admin@example.com","password":"password-sbagliata"}'
+} catch {
+  $_.Exception.Response.StatusCode.value__      # 401 finché si è sotto soglia
+  $_.ErrorDetails.Message                         # ProblemDetail JSON
+}
 
 # utenti (solo ADMIN): elenco paginato, creazione, modifica di ruoli e stato attivo
 Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,asc' `
@@ -253,7 +281,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 
 | Endpoint | Chi può | Note |
 |---|---|---|
-| `POST /api/v1/auth/login` | pubblico | 401 indistinguibile per password errata, email inesistente o utente disattivato |
+| `POST /api/v1/auth/login` | pubblico | 401 indistinguibile per password errata, email inesistente o utente disattivato; **429** (`too_many_attempts`, `Retry-After`) oltre 10 tentativi in 5 minuti per coppia IP+email |
 | `POST /api/v1/auth/refresh` | pubblico | rotazione; un token già usato revoca l'intera sessione |
 | `POST /api/v1/auth/logout` | pubblico (con refresh token) | `204`, revoca la sessione |
 | `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
@@ -286,6 +314,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `GET /api/v1/reports/suppliers` | tutti i ruoli autenticati | elenco paginato, una voce per fornitore, ordinato **solo** per `supplierName`; finestra `from`/`to` inclusiva su `approved_at` (UTC), default ultimi 90 giorni; `from > to` e `sort` fuori whitelist → `400`; `value` è `null` quando il denominatore è zero |
 | `GET /api/v1/reports/suppliers/{id}` | tutti i ruoli autenticati | le quattro metriche più i conteggi che le compongono (ordini approvati, completati, con consegna, righe, incidenti per tipo, incidenti aperti); fornitore inesistente → `404`. Il modulo è in sola lettura: nessun `POST`, `PUT`, `PATCH` o `DELETE` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
+| `GET /v3/api-docs`, `GET /swagger-ui/index.html` | pubblico | descrizione OpenAPI e interfaccia Swagger; schema `bearer` globale. Con `SPRINGDOC_ENABLED=false` entrambe rispondono `404` |
 
 ## Test
 
@@ -293,29 +322,29 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (216 test). I test unitari coprono rotazione e reuse detection dei
-refresh token, generazione e hash dei token, policy della password, normalizzazione della partita IVA,
-l'invariante del contatto primario, la macchina a stati e il formato del numero delle richieste di
-offerta, la macchina a stati dell'offerta, il calcolo degli importi (arrotondamento `HALF_UP` a due
-decimali e totale come somma delle righe), le due macchine a stati dell'ordine con la
-**derivazione dell'adempimento dalle quantità**, il formato del numero
-`PO-anno-######`, la macchina a stati dell'incidente, l'escaping del termine di ricerca e
-l'arrotondamento dei KPI (quattro decimali, denominatore zero → `null`). I test API e
-d'integrazione avviano un container `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
+Esegue compilazione, test e packaging (**295 test**). I test unitari coprono rotazione e reuse detection
+dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
+IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
+il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
+dell'adempimento dalle quantità, l'escaping del termine di ricerca, gli arrotondamenti dei KPI
+(quattro decimali, denominatore zero → `null`) e il rate limiter del login (soglia, chiave e scadenza
+della finestra con un orologio controllato). I test API e d'integrazione avviano un container
+`postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
 casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
-altrimenti i test falliscono e non vengono saltati in silenzio. I cicli delle offerte, degli
-ordini e delle consegne sono coperti anche da **test di concorrenza**: due selezioni simultanee della
-stessa richiesta devono produrre un solo vincitore, due approvazioni simultanee dello stesso ordine un
-solo esito e due consegne simultanee non devono mai superare la quantità ordinata
-(verificati sul database, non solo sui codici di risposta), senza `Thread.sleep`. Per gli ordini i test
-verificano inoltre che lo snapshot non cambi quando cambiano offerta, riga della richiesta o prodotto,
-e che l'auto-approvazione sia rifiutata anche quando il creatore è un `PROCUREMENT_MANAGER`; per le
-consegne, che una richiesta rifiutata non lasci tracce, che `RECEIVED` compaia solo con tutte le righe
-complete e che un incidente non modifichi quantità o adempimento. I KPI sono verificati su un dataset
-costruito con le API reali — un fornitore puntuale, uno in ritardo, uno parziale con incidenti, uno con
-un ordine annullato e uno senza consegne — asserendo i **numeri attesi**, non solo gli status. I test che
-ragionano sulle scadenze usano la data **UTC** dell'applicazione, non quella del fuso locale: la suite
-resta verde anche fra mezzanotte e l'una, quando i due fusi sono in giorni diversi. Solo i test:
+altrimenti i test falliscono e non vengono saltati in silenzio. Un unico **test end-to-end** percorre
+fornitore → prodotto → RFQ → due offerte → confronto → selezione → ordine → invio → approvazione da
+un secondo PM → due consegne (parziale e completa) → `RECEIVED` → incidente aperto e chiuso → KPI
+finali, e verifica gli stati intermedi. Una **matrice di sicurezza** tabellare copre il `401` anonimo
+su tutti gli endpoint protetti e il `403` di un ruolo sbagliato su utenti, fornitori, prodotti, RFQ,
+offerte, ordini, consegne e incidenti; i report sono in sola lettura per tutti i ruoli autenticati,
+quindi una scrittura risponde `405`. Un test dedicato verifica il `415` in `ProblemDetail`. I cicli
+critici sono coperti anche da **test di concorrenza**: due selezioni della stessa richiesta, due
+approvazioni dello stesso ordine, due consegne simultanee, due invii e due annullamenti dello stesso
+ordine devono produrre un solo esito positivo; l'esito è verificato sul database, non solo sui codici,
+senza `Thread.sleep`. Il rate limit è provato con dieci tentativi e l'undicesimo `429` senza attendere
+cinque minuti; la pulizia dei refresh token è provata chiamando direttamente il metodo del service
+con token costruiti. I test che ragionano sulle scadenze usano la data **UTC** dell'applicazione, non
+quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una. Solo i test:
 `.\mvnw -B test`.
 
 ## Struttura
@@ -350,4 +379,26 @@ compose.yaml                         PostgreSQL 18 + volume + healthcheck
 
 Ogni modulo ha i sottopackage `web`, `service`, `repository`, `domain`, `dto` e non accede ai
 repository degli altri moduli. Requisiti, architettura, invarianti di dominio e roadmap sono in
-`TASK.md`; la documentazione OpenAPI/Swagger UI arriva con M9.
+`TASK.md`; la descrizione OpenAPI è generata dal codice e disponibile su `/v3/api-docs`.
+
+## Limiti noti
+
+- **Rate limit per istanza.** Il contatore del login vive in memoria: con più repliche il conteggio
+  non è condiviso e si azzera al riavvio. È una scelta deliberata per non introdurre Redis o un
+  reverse proxy in una demo a istanza singola. L'IP usato è `request.getRemoteAddr()`: dietro un
+  reverse proxy senza header forwarded sarebbe l'IP del proxy.
+- **Pulizia dei refresh token.** Il job giornaliero elimina i token scaduti o revocati da più di 30
+  giorni. È l'unica cancellazione fisica del progetto: riguarda dati di sicurezza, non documenti di
+  business.
+- **Ruoli nel token.** Il claim `roles` resta nel JWT: una modifica dei ruoli o la disattivazione di
+  un utente hanno effetto entro la durata dell'access token (15 minuti). Un lookup per richiesta
+  aggiungerebbe una query a ogni chiamata per guadagnare freschezza già documentata come compromesso.
+- **`app_user` senza `@Version`.** Due modifiche simultanee allo stesso utente seguono il
+  last-write-wins: è un'anagrafica, non un invariante economico come l'approvazione di un ordine.
+  Il limite è dichiarato, non nascosto.
+- **KPI non misurati con `EXPLAIN ANALYZE`.** Le query sono aggregate e il numero di query non
+  dipende dai fornitori; non esiste un indice dedicato su `purchase_order.approved_at`. Con i volumi
+  della demo non serve, e la prima cosa da misurare sarebbe proprio questa.
+- **Fuori dalla v1.** CORS/CSRF definitivi per una SPA, cookie HttpOnly per il refresh, resi e note
+  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN e deployment della demo sono
+  nelle milestone successive.

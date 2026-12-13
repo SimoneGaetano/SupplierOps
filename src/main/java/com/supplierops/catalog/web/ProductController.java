@@ -23,6 +23,7 @@ import com.supplierops.catalog.service.ProductService;
 import com.supplierops.common.pagination.PageRequests;
 import com.supplierops.common.pagination.PageResponse;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -35,6 +36,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/products")
+@Tag(name = "Prodotti", description = "Catalogo prodotti con SKU, unità di misura e stato attivo")
 public class ProductController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

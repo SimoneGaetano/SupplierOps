@@ -1,0 +1,69 @@
+package com.supplierops;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import com.supplierops.support.AbstractApiIntegrationTest;
+
+import tools.jackson.databind.JsonNode;
+
+/**
+ * OpenAPI/Swagger UI: attivi di default, completi e senza endpoint interni.
+ *
+ * <p>La descrizione deve contenere tutti i moduli, lo schema {@code bearer} globale e nessun
+ * percorso actuator o di test. Swagger UI è pubblica come la descrizione.</p>
+ */
+class OpenApiApiTest extends AbstractApiIntegrationTest {
+
+    @Test
+    void apiDocsArePublicAndDescribeEveryModule() {
+        ApiResponse response = get("/v3/api-docs", null);
+
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode document = response.json();
+        assertThat(document.get("openapi").asString()).startsWith("3.");
+        assertThat(document.get("info").get("title").asString()).isEqualTo("SupplierOps API");
+        assertThat(document.get("info").get("version").asString()).isNotBlank();
+
+        JsonNode paths = document.get("paths");
+        assertThat(paths).isNotNull();
+        for (String path : new String[]{
+                "/api/v1/auth/login",
+                "/api/v1/users",
+                "/api/v1/suppliers",
+                "/api/v1/products",
+                "/api/v1/rfqs",
+                "/api/v1/rfqs/{rfqId}/offers",
+                "/api/v1/rfqs/{rfqId}/offers/comparison",
+                "/api/v1/rfqs/{rfqId}/selection",
+                "/api/v1/offers/{id}",
+                "/api/v1/orders",
+                "/api/v1/orders/{id}",
+                "/api/v1/orders/{orderId}/deliveries",
+                "/api/v1/deliveries/{id}",
+                "/api/v1/orders/{orderId}/incidents",
+                "/api/v1/incidents",
+                "/api/v1/reports/suppliers",
+                "/api/v1/reports/suppliers/{id}"}) {
+            assertThat(paths.has(path)).as("percorso mancante: %s", path).isTrue();
+        }
+
+        JsonNode bearer = document.get("components").get("securitySchemes").get("bearer");
+        assertThat(bearer).isNotNull();
+        assertThat(bearer.get("type").asString()).isEqualTo("http");
+        assertThat(bearer.get("scheme").asString()).isEqualTo("bearer");
+        assertThat(bearer.get("bearerFormat").asString()).isEqualTo("JWT");
+        assertThat(document.get("security").get(0).get("bearer")).isNotNull();
+
+        assertThat(response.body()).doesNotContain("\"/actuator/", "\"/api/v1/test", "\"/error\"");
+    }
+
+    @Test
+    void swaggerUiIsPubliclyReachable() {
+        ApiResponse response = get("/swagger-ui/index.html", null);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.body().toLowerCase(java.util.Locale.ROOT)).contains("swagger");
+    }
+}

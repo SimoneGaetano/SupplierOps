@@ -21,6 +21,7 @@ import com.supplierops.incident.dto.IncidentDetailResponse;
 import com.supplierops.incident.dto.IncidentSummaryResponse;
 import com.supplierops.incident.service.IncidentService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -36,6 +37,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/orders/{orderId}/incidents")
+@Tag(name = "Incidenti", description = "Apertura e lettura delle contestazioni di un ordine")
 public class OrderIncidentsController {
 
     private final IncidentService incidentService;

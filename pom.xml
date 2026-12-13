@@ -115,6 +115,16 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- Mockito 5 usa l'inline mock maker: senza l'agent esplicito la JVM stampa
+                 "Mockito is currently self-attaching" a ogni test che usa mock. Passare l'agent
+                 all'avvio della JVM di test toglie il warning e rende il log pulito. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Xshare:off -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

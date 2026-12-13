@@ -18,6 +18,7 @@ import com.supplierops.user.dto.TokenResponse;
 import com.supplierops.user.dto.UserResponse;
 import com.supplierops.user.service.AuthService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -28,6 +29,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/auth")
+@Tag(name = "Autenticazione", description = "Login, rinnovo, logout e profilo dell'utente corrente")
 public class AuthController {
 
     private final AuthService authService;

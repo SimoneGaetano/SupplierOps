@@ -39,6 +39,10 @@ import jakarta.persistence.Table;
  * <p>Le colonne di audit sono valorizzate da Spring Data JPA ({@code AuditingEntityListener}):
  * {@code createdBy}/{@code updatedBy} arrivano dall'utente autenticato, quindi restano vuoti
  * quando l'utente nasce dal bootstrap, dove non esiste ancora un attore.</p>
+ *
+ * <p><strong>Limite noto:</strong> l'entity non ha {@code @Version}. Due modifiche simultanee
+ * allo stesso utente seguono il last-write-wins: è un'anagrafica, non un invariante economico come
+ * l'approvazione di un ordine. La scelta è dichiarata nella documentazione del progetto.</p>
  */
 @Entity
 @Table(name = "app_user")

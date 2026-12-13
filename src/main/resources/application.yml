@@ -73,6 +73,19 @@ supplierops:
     refresh-token-ttl: 7d
     clock-skew: 60s
 
+    # Login: al massimo dieci tentativi per coppia IP+email in una finestra di cinque minuti.
+    # Superata la soglia la risposta è 429 con Retry-After; il contatore è in memoria e si azzera
+    # al riavvio (una sola istanza). Le proprietà si possono accorciare nei test.
+    login-rate-limit:
+      max-attempts: 10
+      window: 5m
+
+    # Pulizia giornaliera dei refresh token scaduti o revocati da più di trenta giorni.
+    # Il job è disattivato nei test, che chiamano direttamente il metodo del service.
+    refresh-token-purge:
+      enabled: true
+      cron: "0 30 3 * * *"
+
   # Offerte: la valuta è una sola e non esiste conversione. Un'offerta in un'altra
   # valuta viene rifiutata, non convertita.
   offer:
@@ -84,9 +97,12 @@ supplierops:
       email: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_EMAIL:}
       password: ${SUPPLIEROPS_BOOTSTRAP_ADMIN_PASSWORD:}
 
-# OpenAPI/Swagger UI: dipendenza e versione già fissate, l'esposizione avviene in M9.
+# OpenAPI/Swagger UI: attivi di default, spegnibili con SPRINGDOC_ENABLED=false.
+# La descrizione copre solo /api/v1/** e dichiara lo schema bearer.
 springdoc:
   api-docs:
-    enabled: false
+    enabled: ${SPRINGDOC_ENABLED:true}
   swagger-ui:
-    enabled: false
+    enabled: ${SPRINGDOC_ENABLED:true}
+  paths-to-match: /api/v1/**
+  show-actuator: false

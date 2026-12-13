@@ -164,6 +164,27 @@ public abstract class AbstractApiIntegrationTest {
         return send(authorize(builder, bearerToken));
     }
 
+    /**
+     * Richiesta generica: utile per le matrici di sicurezza (molti metodi e percorsi) e per i casi
+     * che devono inviare un {@code Content-Type} diverso da JSON. Con corpo {@code null} la
+     * richiesta non ha body.
+     */
+    protected ApiResponse request(String method, String path, String jsonBody, String bearerToken) {
+        return request(method, path, jsonBody, "application/json", bearerToken);
+    }
+
+    protected ApiResponse request(String method, String path, String jsonBody, String contentType,
+                                  String bearerToken) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path));
+        if (jsonBody == null) {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            builder.header("Content-Type", contentType)
+                    .method(method, HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        }
+        return send(authorize(builder, bearerToken));
+    }
+
     protected String body(Object value) {
         return JSON.writeValueAsString(value);
     }

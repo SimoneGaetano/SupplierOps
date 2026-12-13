@@ -29,6 +29,7 @@ import com.supplierops.rfq.dto.RfqResponse;
 import com.supplierops.rfq.dto.UpdateRfqRequest;
 import com.supplierops.rfq.service.RfqService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -45,6 +46,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/rfqs")
+@Tag(name = "Richieste di offerta", description = "Bozza, righe, fornitori invitati, invio, chiusura e annullamento delle RFQ")
 public class RfqController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

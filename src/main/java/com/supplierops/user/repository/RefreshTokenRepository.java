@@ -52,4 +52,16 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     int revokeAllForUser(@Param("userId") UUID userId,
                          @Param("reason") RefreshTokenRevokedReason reason,
                          @Param("revokedAt") Instant revokedAt);
+
+    /**
+     * Cancella i token non più validi da oltre la soglia indicata. Un token valido (non scaduto,
+     * non revocato) non soddisfa nessuna delle due condizioni e resta in database.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            delete from RefreshToken t
+             where t.expiresAt < :cutoff
+                or (t.revokedAt is not null and t.revokedAt < :cutoff)
+            """)
+    int deleteStaleTokens(@Param("cutoff") Instant cutoff);
 }

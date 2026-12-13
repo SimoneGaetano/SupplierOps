@@ -28,6 +28,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+import com.supplierops.common.error.ProblemResponseWriter;
+
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Configurazione di sicurezza: resource server JWT, regole di autorizzazione e primitive.
@@ -45,7 +50,7 @@ import org.springframework.security.web.SecurityFilterChain;
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, LoginRateLimitProperties.class})
 public class SecurityConfig {
 
     /** Soglia minima consigliata per HMAC-SHA256: 256 bit. */
@@ -117,19 +122,29 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             JsonAuthenticationEntryPoint authenticationEntryPoint,
                                             JsonAccessDeniedHandler accessDeniedHandler,
-                                            JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+                                            JwtAuthenticationConverter jwtAuthenticationConverter,
+                                            LoginAttemptLimiter loginAttemptLimiter,
+                                            ProblemResponseWriter problemResponseWriter,
+                                            JsonMapper jsonMapper) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Il rate limit del login deve precedere qualunque lavoro di autenticazione.
+                .addFilterBefore(new LoginRateLimitFilter(loginAttemptLimiter, problemResponseWriter, jsonMapper),
+                        UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         // Login, refresh e logout sono gli ingressi senza access token: il logout
                         // è autenticato dal refresh token nel corpo. health/info restano pubblici
                         // per il monitoraggio ma senza dettagli dei componenti.
                         .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout")
                         .permitAll()
+                        // La descrizione OpenAPI e Swagger UI sono documentazione dell'API pubblica:
+                        // non richiedono un token per essere lette. Quando springdoc è spento queste
+                        // rotte non esistono e rispondono 404.
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         // Il cambio password è self-service: va dichiarato prima della regola
                         // ADMIN su /api/v1/users/**, altrimenti un BUYER non potrebbe usarlo.

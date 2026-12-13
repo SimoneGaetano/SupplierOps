@@ -13,6 +13,8 @@ import com.supplierops.common.security.CurrentActor;
 import com.supplierops.delivery.dto.DeliveryDetailResponse;
 import com.supplierops.delivery.service.DeliveryService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * Consegne viste dalla propria risorsa: solo lettura.
  *
@@ -22,6 +24,7 @@ import com.supplierops.delivery.service.DeliveryService;
  */
 @RestController
 @RequestMapping("/api/v1/deliveries")
+@Tag(name = "Consegne", description = "Dettaglio di una consegna registrata")
 public class DeliveryController {
 
     private final DeliveryService deliveryService;

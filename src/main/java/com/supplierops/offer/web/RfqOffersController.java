@@ -24,6 +24,7 @@ import com.supplierops.offer.dto.SelectOfferRequest;
 import com.supplierops.offer.service.OfferService;
 import com.supplierops.rfq.dto.RfqDetailResponse;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -40,6 +41,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/rfqs/{rfqId}")
+@Tag(name = "Offerte della richiesta", description = "Registrazione, elenco, confronto neutro e selezione dell'offerta vincente")
 public class RfqOffersController {
 
     private final OfferService offerService;

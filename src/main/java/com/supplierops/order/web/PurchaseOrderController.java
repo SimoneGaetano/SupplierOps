@@ -26,6 +26,7 @@ import com.supplierops.order.dto.OrderSummaryResponse;
 import com.supplierops.order.dto.RejectOrderRequest;
 import com.supplierops.order.service.PurchaseOrderService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -41,6 +42,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/orders")
+@Tag(name = "Ordini", description = "Creazione dall'offerta selezionata, invio in approvazione, approvazione, rifiuto e annullamento")
 public class PurchaseOrderController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

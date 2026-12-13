@@ -30,6 +30,7 @@ import com.supplierops.supplier.dto.UpdateSupplierRequest;
 import com.supplierops.supplier.service.SupplierContactService;
 import com.supplierops.supplier.service.SupplierService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -45,6 +46,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/suppliers")
+@Tag(name = "Fornitori", description = "Anagrafica fornitori e contatti; disattivazione al posto della cancellazione")
 public class SupplierController {
 
     /** Campi su cui è ammesso ordinare: qualunque altro valore produce un 400. */

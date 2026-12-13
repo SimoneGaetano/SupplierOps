@@ -2,6 +2,7 @@ package com.supplierops;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Punto di ingresso di SupplierOps.
@@ -12,6 +13,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * componenti. Il monolite modulare non richiede configurazioni per modulo.</p>
  */
 @SpringBootApplication
+@EnableScheduling
 public class SupplierOpsApplication {
 
     public static void main(String[] args) {

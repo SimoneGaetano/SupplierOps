@@ -16,6 +16,8 @@ import com.supplierops.report.dto.SupplierReportDetailResponse;
 import com.supplierops.report.dto.SupplierReportResponse;
 import com.supplierops.report.service.ReportService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * Report dei KPI per fornitore, in sola lettura.
  *
@@ -29,6 +31,7 @@ import com.supplierops.report.service.ReportService;
  */
 @RestController
 @RequestMapping("/api/v1/reports/suppliers")
+@Tag(name = "KPI e report", description = "Quattro metriche per fornitore con numeratore e denominatore, in sola lettura")
 public class SupplierReportController {
 
     /** Unico campo ordinabile: il nome del fornitore. */

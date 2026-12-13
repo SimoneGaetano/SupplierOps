@@ -33,6 +33,12 @@ public enum ApiErrorCode {
     /** Metodo HTTP non supportato dal percorso. */
     METHOD_NOT_ALLOWED("method_not_allowed"),
 
+    /** Content-Type della richiesta non gestito dal percorso (es. testo su un endpoint JSON). */
+    UNSUPPORTED_MEDIA_TYPE("unsupported_media_type"),
+
+    /** Troppi tentativi di login per la stessa coppia IP+email nella finestra. */
+    TOO_MANY_ATTEMPTS("too_many_attempts"),
+
     /** Email già registrata (anche in caso di violazione del vincolo unico). */
     EMAIL_ALREADY_EXISTS("email_already_exists"),
 

@@ -10,6 +10,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -99,6 +100,17 @@ public class ApiExceptionHandler {
                                            HttpServletRequest request) {
         return ApiProblems.create(HttpStatus.METHOD_NOT_ALLOWED, ApiErrorCode.METHOD_NOT_ALLOWED,
                 "Metodo HTTP non supportato", instance(request));
+    }
+
+    /**
+     * Content-Type non gestito: un endpoint che legge JSON non deve accettare, per esempio,
+     * {@code text/plain}. La risposta resta nel formato uniforme, con un codice stabile.
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ProblemDetail handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception,
+                                             HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.UNSUPPORTED_MEDIA_TYPE, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE,
+                "Content-Type non supportato: usare application/json", instance(request));
     }
 
     /**

@@ -21,6 +21,7 @@ import com.supplierops.delivery.dto.DeliveryDetailResponse;
 import com.supplierops.delivery.dto.DeliverySummaryResponse;
 import com.supplierops.delivery.service.DeliveryService;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 /**
@@ -37,6 +38,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/orders/{orderId}/deliveries")
+@Tag(name = "Consegne", description = "Registrazione e lettura delle consegne di un ordine approvato")
 public class OrderDeliveriesController {
 
     private final DeliveryService deliveryService;
