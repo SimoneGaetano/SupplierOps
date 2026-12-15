@@ -46,10 +46,10 @@ scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitat
 
 ## Demo
 
-**Demo online:** il repository è pronto per il deploy su Render con il Blueprint `render.yaml` e un
-database PostgreSQL 18 gestito su Neon (regione Francoforte). L'URL previsto dal Blueprint è
-`https://supplierops-demo.onrender.com`; **il servizio non è ancora attivo** finché non viene eseguito
-il primo deploy con un account Render e un progetto Neon. La demo locale è la stessa applicazione:
+**Demo online:** <https://supplierops-demo.onrender.com> — Swagger UI:
+<https://supplierops-demo.onrender.com/swagger-ui/index.html>. Gira in un container su Render
+(piano Free, regione Francoforte) con PostgreSQL 18 gestito su Neon (`aws-eu-central-1`). La demo
+locale è la stessa applicazione:
 
 ```powershell
 Copy-Item .env.example .env      # impostare POSTGRES_PASSWORD e SUPPLIEROPS_JWT_SECRET
@@ -73,7 +73,8 @@ selezione della vincitrice, un ordine approvato da un PM diverso dal buyer, una 
 Per un database vuoto impostare `SUPPLIEROPS_DEMO_SEED=false`.
 
 **Cold start:** sul piano gratuito Render spegne il servizio dopo 15 minuti senza traffico; la prima
-richiesta successiva può richiedere circa un minuto. Non è un guasto. **Rate limit:** il login accetta
+richiesta successiva può richiedere da circa un minuto a qualche minuto (misurato **~164 s** dopo ~11 ore
+di inattività; la seconda richiesta **~0,4 s**). Non è un guasto. **Rate limit:** il login accetta
 dieci tentativi ogni cinque minuti per coppia IP+email; l'undicesimo risponde `429` con `Retry-After`.
 Dietro il proxy di Render l'IP del client viene letto da `X-Forwarded-For` (il valore aggiunto dal
 proxy), attivando `SUPPLIEROPS_TRUST_FORWARDED_FOR=true`; in locale l'opzione resta spenta.
@@ -81,15 +82,21 @@ proxy), attivando `SUPPLIEROPS_TRUST_FORWARDED_FOR=true`; in locale l'opzione re
 **Smoke test** (URL, utente e password da argomenti o variabili; nessun segreto nel repository):
 
 ```powershell
+# contro la demo pubblica
+.\scripts\smoke-test.ps1 -BaseUrl https://supplierops-demo.onrender.com `
+    -Email buyer@demo.supplierops.example -Password 'Demo-Password-2026!'
+
+# contro il container locale
 .\scripts\smoke-test.ps1 -BaseUrl http://localhost:8080 `
     -Email buyer@demo.supplierops.example -Password 'Demo-Password-2026!'
-# bash: bash scripts/smoke-test.sh http://localhost:8080 buyer@demo.supplierops.example 'Demo-Password-2026!'
+# bash: bash scripts/smoke-test.sh <base-url> buyer@demo.supplierops.example 'Demo-Password-2026!'
 ```
 
-**Deploy su Render + Neon (da eseguire con i propri account):** creare un progetto Neon con
-PostgreSQL 18 in `aws-eu-central-1` (Francoforte), quindi applicare `render.yaml` su Render e compilare
-le variabili `sync: false` con la URL JDBC di Neon (con `sslmode=require`), utente e password. Il
-segreto JWT viene generato da Render. Dopo il primo deploy, l'URL va riportato qui.
+**Deploy riproducibile:** la demo è già attiva su Render. Per ricrearla: creare un
+progetto Neon con PostgreSQL 18 in `aws-eu-central-1` (Francoforte), applicare `render.yaml` su Render
+e compilare le variabili `sync: false` con la URL JDBC **diretta** di Neon (host senza `-pooler`, con
+`sslmode=require`), `POSTGRES_USER=neondb_owner` e `POSTGRES_PASSWORD`. Il segreto JWT viene generato da
+Render. La connessione diretta serve a Flyway e ai lock di sessione; il pool Hikari è a 3.
 
 ## Stack
 
@@ -97,7 +104,7 @@ segreto JWT viene generato da Render. Dopo il primo deploy, l'URL va riportato q
 - Spring Security 7 come resource server JWT (HS256) + Bean Validation
 - PostgreSQL 18 in Docker Compose; lo schema è gestito solo da Flyway (`ddl-auto=validate`)
 - Docker multi-stage (JRE 21 Temurin, utente non root, healthcheck) e Docker Compose
-- Demo pubblica prevista su Render (container) con PostgreSQL 18 gestito su Neon
+- Demo pubblica attiva su Render (container) con PostgreSQL 18 gestito su Neon
 - OpenAPI 3 / Swagger UI con springdoc 3.2.1, schema `bearer` documentato
 - Maven Wrapper (`mvnw`): non serve Maven installato
 - JUnit 5 + Mockito + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
@@ -494,4 +501,4 @@ codice e disponibile su `/v3/api-docs`.
   della demo non serve, e la prima cosa da misurare sarebbe proprio questa.
 - **Fuori dalla v1.** CORS/CSRF definitivi per una SPA, cookie HttpOnly per il refresh, resi e note
   di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN, estensione AI/n8n e frontend
-  sono nelle milestone successive. Il deployment della demo è preparato ma non eseguito.
+  sono nelle milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).

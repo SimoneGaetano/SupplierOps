@@ -303,7 +303,7 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M10, completata sul repository locale**: applicazione Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M10, completata**: applicazione Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V8, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
@@ -317,12 +317,17 @@ e healthcheck; un `docker compose up` che avvia database e applicazione con un c
 attivabile con `SUPPLIEROPS_DEMO_SEED=true` (due PM, un buyer, un viewer, tre fornitori, quattro
 prodotti, una richiesta di offerta con due offerte, selezione, ordine approvato, consegna parziale e
 incidente aperto) che passa dai service e non da una migrazione; due script di smoke test; un Blueprint
-`render.yaml` per il deployment su Render con PostgreSQL 18 gestito su Neon. I dati dimostrativi sono
-finti e il database è usa-e-getta: le credenziali demo sono pubblicate nel `README.md`, insieme al cold
-start e al rate limit. Il deployment pubblico e la CI **non sono stati verificati** in questa sessione:
-servono gli account dei provider, il primo deploy e il push.
+`render.yaml` per il deployment su Render con PostgreSQL 18 gestito su Neon. **La demo è online su
+<https://supplierops-demo.onrender.com>** (container Render, piano Free, Francoforte; Swagger UI su
+`/swagger-ui/index.html`), con lo smoke test pubblico superato (health, OpenAPI, login, chiamata
+protetta, KPI) e i dati demo presenti. Il cold start misurato dopo ~11 ore di inattività è di circa
+**164 secondi**; la seconda richiesta risponde in meno di mezzo secondo. La **CI è verde** sul commit
+`3097159` (run `49181126558`). I dati dimostrativi sono finti e il database è usa-e-getta: le
+credenziali demo sono pubblicate nel `README.md`, insieme al cold start e al rate limit. Dopo il
+redeploy su Render i conteggi demo sono rimasti invariati (3 fornitori, 1 RFQ, 1 ordine, 1 incidente
+aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: eseguire il deploy su Render + Neon, verificare health, OpenAPI, login e una chiamata
-protetta con lo smoke test, aggiornare l'URL nel `README.md` e confermare la CI al push.**
+**Prossima azione: M11 (opzionale) o il frontend React; monitorare la demo e i limiti dei piani
+gratuiti.**
