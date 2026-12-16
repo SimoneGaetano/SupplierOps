@@ -123,6 +123,15 @@ public enum ApiErrorCode {
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
 
+    /** Chiave di idempotenza dell'intake già usata con un corpo diverso: nessuna sovrascrittura. */
+    IDEMPOTENCY_KEY_REUSED("idempotency_key_reused"),
+
+    /** Dati di intake incoerenti con il dominio: elenco completo dei problemi, nessuna scrittura. */
+    INTAKE_VALIDATION_FAILED("intake_validation_failed"),
+
+    /** L'endpoint di intake non ha una chiave configurata e non accetta chiamate. */
+    INTAKE_NOT_CONFIGURED("intake_not_configured"),
+
     /** Password che non rispetta la policy di lunghezza. */
     WEAK_PASSWORD("weak_password"),
 

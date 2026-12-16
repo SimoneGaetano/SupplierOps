@@ -33,8 +33,8 @@ public class OfferMapper {
         return new OfferSummaryResponse(offer.getId(), offer.getRfq().getId(),
                 offer.getSupplier().getId(), offer.getSupplier().getName(), offer.getStatus(),
                 total, offer.getCurrency(), offer.getValidUntil(), offer.isExpired(today),
-                offer.getSubmittedAt(), offer.getSelectedAt(), offer.getRejectedAt(),
-                offer.getWithdrawnAt());
+                offer.getSource(), offer.getSubmittedAt(), offer.getSelectedAt(),
+                offer.getRejectedAt(), offer.getWithdrawnAt());
     }
 
     public OfferDetailResponse toDetail(Offer offer, List<OfferLine> lines, BigDecimal total,
@@ -42,7 +42,8 @@ public class OfferMapper {
         return new OfferDetailResponse(offer.getId(), offer.getRfq().getId(),
                 offer.getRfq().getNumber(), offer.getSupplier().getId(), offer.getSupplier().getName(),
                 offer.getStatus(), total, offer.getCurrency(), offer.getValidUntil(),
-                offer.isExpired(today), offer.getNote(), offer.getSubmittedAt(),
+                offer.isExpired(today), offer.getNote(), offer.getSource(),
+                offer.getIntakeReference(), offer.getSubmittedAt(),
                 offer.getWithdrawnAt(), offer.getSelectedAt(), offer.getRejectedAt(),
                 offer.getCreatedAt(), offer.getUpdatedAt(),
                 lines.stream().map(this::toLine).toList());

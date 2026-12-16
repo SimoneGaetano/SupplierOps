@@ -1,0 +1,577 @@
+{
+  "id": "supplieropsIntak",
+  "name": "SupplierOps — Smart Offer Intake",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5b0c0f00-0000-4000-8000-000000000001",
+      "name": "Avvio manuale",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_PDF }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000002",
+      "name": "Leggi PDF dal disco",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -940,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": true,
+          "keepSource": "both"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000003",
+      "name": "Estrai testo dal PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -740,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "data",
+        "destinationKey": "pdfBase64",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000019",
+      "name": "PDF in base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -840,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// L'impronta e' lo SHA-256 dei byte del file: identifica il documento, non la chiamata.\n// I byte arrivano in base64 dal nodo 'PDF in base64', che li legge dal file su disco.\nconst crypto = require('crypto');\nconst pdfBase64 = ($json.pdfBase64 || '').toString();\nconst text = ($json.text || '').toString();\nif (pdfBase64.length === 0) {\n  throw new Error('Contenuto del PDF non disponibile: controllare il nodo Leggi PDF dal disco');\n}\nif (text.trim().length === 0) {\n  throw new Error('Il PDF non contiene testo estraibile: nessun dato da interpretare');\n}\nreturn {\n  json: {\n    fileName: $json.fileName || 'documento.pdf',\n    documentHash: crypto.createHash('sha256').update(Buffer.from(pdfBase64, 'base64')).digest('hex'),\n    documentText: text,\n  },\n};"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000004",
+      "name": "Documento e impronta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_DIR + '/prompts/extraction.md' }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000005",
+      "name": "Leggi prompt canonico",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -940,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "promptText",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000006",
+      "name": "Prompt come testo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -740,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_DIR + '/schema/extraction-result.schema.json' }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000007",
+      "name": "Leggi schema JSON",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -940,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "schemaText",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000008",
+      "name": "Schema come testo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -740,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000009",
+      "name": "Raccogli prompt, schema e documento",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        -480,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Unico punto in cui si decide che cosa riceve il modello: prompt canonico, schema, documento.\nconst items = $input.all().map((item) => item.json);\nconst documento = items.find((json) => json.documentText !== undefined) || {};\nconst prompt = items.find((json) => json.promptText !== undefined) || {};\nconst schema = items.find((json) => json.schemaText !== undefined) || {};\nif (!documento.documentText) throw new Error('Testo del documento mancante');\nif (!prompt.promptText) throw new Error('Prompt canonico non letto: controllare SUPPLIEROPS_INTAKE_DIR');\nif (!schema.schemaText) throw new Error('Schema JSON non letto: controllare SUPPLIEROPS_INTAKE_DIR');\nconst contenutoUtente = [\n  prompt.promptText,\n  '---',\n  'Schema JSON della risposta (vincolante):',\n  schema.schemaText,\n  '---',\n  'DOCUMENTO DA INTERPRETARE (testo estratto dal PDF):',\n  documento.documentText,\n].join('\\n\\n');\nreturn [{\n  json: {\n    provider: ($env.EXTRACTION_PROVIDER || 'cloud').toLowerCase(),\n    model: $env.EXTRACTION_MODEL || '',\n    userContent: contenutoUtente,\n    documentHash: documento.documentHash,\n    fileName: documento.fileName,\n  },\n}];"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000010",
+      "name": "Prepara la richiesta al modello",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -280,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-provider-ollama",
+              "leftValue": "={{ $json.provider }}",
+              "rightValue": "ollama",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000011",
+      "name": "Quale provider?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EXTRACTION_CLOUD_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.EXTRACTION_CLOUD_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, max_tokens: 2000, temperature: 0, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000012",
+      "name": "Modello cloud",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        140,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_URL || 'http://localhost:11434') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, stream: false, format: 'json', options: { temperature: 0 }, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000013",
+      "name": "Modello locale (Ollama)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Il confine del provider finisce qui: da questo nodo in poi esiste solo il testo del modello.\nconst context = $('Prepara la richiesta al modello').first().json;\nconst response = $json;\nlet raw = '';\nif (context.provider === 'ollama') {\n  raw = (response.message && response.message.content) || response.response || '';\n} else if (Array.isArray(response.content)) {\n  raw = response.content.filter((block) => block.type === 'text').map((block) => block.text).join('');\n} else if (Array.isArray(response.choices)) {\n  raw = (response.choices[0] && response.choices[0].message && response.choices[0].message.content) || '';\n}\nraw = raw.toString().trim();\nif (!raw) {\n  throw new Error('Il modello non ha restituito testo: ' + JSON.stringify(response).slice(0, 300));\n}\nreturn { json: { rawModelOutput: raw, documentHash: context.documentHash, fileName: context.fileName } };"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000014",
+      "name": "Leggi la risposta del modello",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Se il modello sbaglia forma il workflow si ferma qui e non chiama l'API di intake.\nconst text = ($json.rawModelOutput || '').trim();\nlet extraction;\ntry {\n  extraction = JSON.parse(text);\n} catch (error) {\n  throw new Error('Il modello non ha restituito JSON valido: ' + text.slice(0, 300));\n}\nif (typeof extraction !== 'object' || extraction === null || Array.isArray(extraction)) {\n  throw new Error('Il modello ha restituito un JSON che non è un oggetto');\n}\nconst problems = [];\nconst ammessi = ['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note', 'lines', 'issues'];\nObject.keys(extraction).forEach((key) => {\n  if (!ammessi.includes(key)) problems.push('campo non previsto: ' + key);\n});\n['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note'].forEach((field) => {\n  const value = extraction[field];\n  if (value !== null && value !== undefined && typeof value !== 'string') problems.push(field + ' deve essere testo o null');\n});\nif (!Array.isArray(extraction.lines)) {\n  problems.push('lines deve essere un elenco');\n} else {\n  extraction.lines.forEach((line, index) => {\n    const path = 'lines[' + index + ']';\n    if (typeof line !== 'object' || line === null || Array.isArray(line)) { problems.push(path + ' deve essere un oggetto'); return; }\n    Object.keys(line).forEach((key) => {\n      if (!['sku', 'unitPrice', 'leadTimeDays', 'note'].includes(key)) problems.push(path + '.' + key + ' non previsto');\n    });\n    ['sku', 'unitPrice', 'note'].forEach((field) => {\n      const value = line[field];\n      if (value !== null && value !== undefined && typeof value !== 'string') problems.push(path + '.' + field + ' deve essere testo o null');\n    });\n    if (line.leadTimeDays !== null && line.leadTimeDays !== undefined && !Number.isInteger(line.leadTimeDays)) {\n      problems.push(path + '.leadTimeDays deve essere un intero o null');\n    }\n  });\n}\nif (!Array.isArray(extraction.issues)) {\n  problems.push('issues deve essere un elenco');\n} else {\n  extraction.issues.forEach((issue, index) => {\n    const path = 'issues[' + index + ']';\n    if (typeof issue !== 'object' || issue === null) { problems.push(path + ' deve essere un oggetto'); return; }\n    if (typeof issue.field !== 'string' || typeof issue.kind !== 'string' || typeof issue.detail !== 'string') {\n      problems.push(path + ' richiede field, kind e detail testuali');\n    }\n  });\n}\nif (problems.length > 0) {\n  throw new Error('Risposta del modello fuori schema: ' + problems.join('; '));\n}\nreturn { json: { extraction, documentHash: $json.documentHash, fileName: $json.fileName } };"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000015",
+      "name": "Valida lo schema dell'estrazione",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Unico traduttore fra lo schema dell'estrazione e il contratto di intake.\n// Regola: se il modello dichiara un problema su un campo (issues[]), quel campo non e'\n// utilizzabile e il suo valore non entra nel corpo: diventa null, cosi' il rifiuto arriva\n// dal contratto stretto con il campo elencato. Un valore dichiarato inaffidabile non si usa.\nconst extraction = $json.extraction;\nconst issues = extraction.issues || [];\nconst inaffidabili = new Set(issues.map((issue) => issue.field));\nconst valore = (field) => (inaffidabili.has(field) || extraction[field] === undefined ? null : extraction[field]);\nconst lines = (extraction.lines || []).map((line, index) => {\n  const campo = (name) => (inaffidabili.has('lines[' + index + '].' + name) ? null : line[name]);\n  const unitPrice = campo('unitPrice');\n  const normalised = {\n    sku: campo('sku') === undefined ? null : campo('sku'),\n    unitPrice: unitPrice === undefined || unitPrice === null ? null : String(unitPrice),\n    leadTimeDays: campo('leadTimeDays') === undefined ? null : campo('leadTimeDays'),\n  };\n  const lineNote = campo('note');\n  if (lineNote) normalised.note = String(lineNote);\n  return normalised;\n});\nconst body = {\n  rfqNumber: valore('rfqNumber'),\n  supplierVatNumber: valore('supplierVatNumber'),\n  currency: valore('currency'),\n  validUntil: valore('validUntil'),\n  lines,\n};\nconst note = valore('note');\nif (note) body.note = String(note);\nreturn {\n  json: {\n    intakeBody: body,\n    modelIssues: issues,\n    documentHash: $json.documentHash,\n    fileName: $json.fileName,\n  },\n};"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000016",
+      "name": "Normalizza al contratto di intake",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.SUPPLIEROPS_BASE_URL || 'http://localhost:8080') + '/api/v1/intake/offers' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Intake-Key",
+              "value": "={{ $env.SUPPLIEROPS_INTAKE_API_KEY }}"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.documentHash }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.intakeBody) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000017",
+      "name": "Invia a SupplierOps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Esito leggibile nell'esecuzione: che cosa è stato inviato e che cosa ha risposto SupplierOps.\nconst request = $('Normalizza al contratto di intake').first().json;\nconst response = $json;\nlet payload = response.body !== undefined ? response.body : response.data;\nif (typeof payload === 'string') {\n  try { payload = JSON.parse(payload); } catch (error) { payload = { raw: payload }; }\n}\npayload = payload || {};\nconst status = response.statusCode || response.status || 0;\nconst outcome = status === 201 ? 'CREATED' : (status === 200 ? 'REPLAYED' : 'REJECTED');\nconst result = {\n  outcome,\n  status,\n  fileName: request.fileName,\n  documentHash: request.documentHash,\n  offerId: payload.offerId || null,\n  offerStatus: payload.status || null,\n  problemCode: payload.code || null,\n  problems: payload.errors || [],\n  modelIssues: request.modelIssues,\n  sentBody: request.intakeBody,\n};\nconsole.log('intake_outcome ' + JSON.stringify(result));\nreturn { json: result };"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000018",
+      "name": "Esito dell'intake",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Avvio manuale": {
+      "main": [
+        [
+          {
+            "node": "Leggi PDF dal disco",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leggi prompt canonico",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leggi schema JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi PDF dal disco": {
+      "main": [
+        [
+          {
+            "node": "PDF in base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF in base64": {
+      "main": [
+        [
+          {
+            "node": "Estrai testo dal PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Estrai testo dal PDF": {
+      "main": [
+        [
+          {
+            "node": "Documento e impronta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento e impronta": {
+      "main": [
+        [
+          {
+            "node": "Raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Leggi prompt canonico": {
+      "main": [
+        [
+          {
+            "node": "Prompt come testo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt come testo": {
+      "main": [
+        [
+          {
+            "node": "Raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi schema JSON": {
+      "main": [
+        [
+          {
+            "node": "Schema come testo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schema come testo": {
+      "main": [
+        [
+          {
+            "node": "Raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Raccogli prompt, schema e documento": {
+      "main": [
+        [
+          {
+            "node": "Prepara la richiesta al modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara la richiesta al modello": {
+      "main": [
+        [
+          {
+            "node": "Quale provider?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quale provider?": {
+      "main": [
+        [
+          {
+            "node": "Modello locale (Ollama)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Modello cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modello cloud": {
+      "main": [
+        [
+          {
+            "node": "Leggi la risposta del modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modello locale (Ollama)": {
+      "main": [
+        [
+          {
+            "node": "Leggi la risposta del modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi la risposta del modello": {
+      "main": [
+        [
+          {
+            "node": "Valida lo schema dell'estrazione",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valida lo schema dell'estrazione": {
+      "main": [
+        [
+          {
+            "node": "Normalizza al contratto di intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizza al contratto di intake": {
+      "main": [
+        [
+          {
+            "node": "Invia a SupplierOps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invia a SupplierOps": {
+      "main": [
+        [
+          {
+            "node": "Esito dell'intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

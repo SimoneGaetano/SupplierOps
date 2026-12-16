@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://supplierops.example/schema/extraction-result.schema.json",
+  "title": "Risultato dell'estrazione di un documento commerciale",
+  "description": "Forma della risposta del modello: ogni campo obbligatorio è nullable e l'elenco issues dichiara ciò che il documento non riporta o riporta in modo ambiguo. Un valore null non è un guasto: è il modo corretto di dire che il dato non c'è.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rfqNumber",
+    "supplierVatNumber",
+    "currency",
+    "validUntil",
+    "lines",
+    "issues"
+  ],
+  "properties": {
+    "rfqNumber": {
+      "type": ["string", "null"],
+      "description": "Numero della richiesta di offerta come compare nel documento (per esempio RFQ-2026-000001)."
+    },
+    "supplierVatNumber": {
+      "type": ["string", "null"],
+      "description": "Partita IVA del fornitore emittente, senza spazi."
+    },
+    "currency": {
+      "type": ["string", "null"],
+      "description": "Valuta dei prezzi, codice ISO 4217 di tre lettere.",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "validUntil": {
+      "type": ["string", "null"],
+      "description": "Ultimo giorno di validità dell'offerta, data ISO 8601 (YYYY-MM-DD).",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "note": {
+      "type": ["string", "null"],
+      "description": "Condizioni generali o annotazioni del documento, facoltativa."
+    },
+    "lines": {
+      "type": "array",
+      "description": "Una voce per ogni articolo quotato; un articolo illeggibile resta con i campi a null.",
+      "items": {
+        "$ref": "#/$defs/line"
+      }
+    },
+    "issues": {
+      "type": "array",
+      "description": "Cosa il documento non riporta o riporta in modo contraddittorio: una voce per problema.",
+      "items": {
+        "$ref": "#/$defs/issue"
+      }
+    }
+  },
+  "$defs": {
+    "line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sku", "unitPrice", "leadTimeDays"],
+      "properties": {
+        "sku": {
+          "type": ["string", "null"],
+          "description": "Codice articolo come stampato sul documento; null se il documento non lo riporta."
+        },
+        "unitPrice": {
+          "type": ["string", "null"],
+          "description": "Prezzo unitario come stringa decimale con il punto, al massimo quattro decimali (esempio: 12.5000)."
+        },
+        "leadTimeDays": {
+          "type": ["integer", "null"],
+          "description": "Giorni di consegna dichiarati, interi e non negativi."
+        },
+        "note": {
+          "type": ["string", "null"],
+          "description": "Nota facoltativa sulla riga (per esempio lotti o confezioni)."
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "kind", "detail"],
+      "properties": {
+        "field": {
+          "type": "string",
+          "description": "Campo o riga interessata: validUntil, lines[1].unitPrice, ..."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["MISSING", "AMBIGUOUS", "UNSUPPORTED"],
+          "description": "MISSING: il documento non lo riporta. AMBIGUOUS: lo riporta in modo contraddittorio. UNSUPPORTED: è in una forma che non si può convertire."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Che cosa il documento mostra in quel punto."
+        }
+      }
+    }
+  }
+}

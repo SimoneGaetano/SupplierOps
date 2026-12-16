@@ -5,7 +5,7 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M10 — Deployment e demo.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M10 — Deployment e demo, con l'estensione M11 — Smart Offer Intake.** L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
@@ -42,7 +42,13 @@ denominatore, e **un denominatore zero vale `null`, non `0`**. Fornitori e prodo
 cancellano: si disattivano; offerte e ordini non si cancellano: si ritirano o si annullano. La
 scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti;
 `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo schema è gestito da Flyway su PostgreSQL 18
-(migrazioni `V1`–`V8`). Il piano completo è in `TASK.md`.
+(migrazioni `V1`–`V9`). Il piano completo è in `TASK.md`.
+
+Dalla M11 esiste anche un **intake da documento**: un endpoint dedicato riceve i dati *estratti* da
+un documento commerciale e crea una **bozza** di offerta (`source=INTAKE`), con idempotenza e
+validazione stretta; un workflow n8n, esportato nel repository, trasforma un PDF in quella
+chiamata. È un'estensione: **il core funziona senza** (vedi la sezione «Intake di offerte da
+documento»).
 
 ## Demo
 
@@ -97,6 +103,130 @@ progetto Neon con PostgreSQL 18 in `aws-eu-central-1` (Francoforte), applicare `
 e compilare le variabili `sync: false` con la URL JDBC **diretta** di Neon (host senza `-pooler`, con
 `sslmode=require`), `POSTGRES_USER=neondb_owner` e `POSTGRES_PASSWORD`. Il segreto JWT viene generato da
 Render. La connessione diretta serve a Flyway e ai lock di sessione; il pool Hikari è a 3.
+
+## Intake di offerte da documento (estensione facoltativa)
+
+Un fornitore manda la sua offerta in PDF: invece di ricopiarla a mano, una pipeline esterna (n8n)
+fa leggere il documento a un modello, normalizza il risultato e chiama un endpoint dedicato che
+crea la **bozza**. SupplierOps valida e scrive: il modello propone, il backend decide, il buyer
+conferma. Nulla di tutto questo è necessario per usare l'applicazione.
+
+### L'endpoint
+
+`POST /api/v1/intake/offers` — non usa un token utente ma una chiave API dedicata (`X-Intake-Key`,
+valore in `SUPPLIEROPS_INTAKE_API_KEY`, confronto in tempo costante, valida solo su questo
+percorso, con un rate limit proprio di 30 chiamate al minuto per IP). Se la variabile non è
+impostata l'endpoint risponde `503` e resta spento: il resto dell'applicazione funziona
+normalmente.
+
+| Header | Obbligatorio | Note |
+|---|---|---|
+| `X-Intake-Key` | sì | `401` se assente, `403` se errata |
+| `Idempotency-Key` | sì | SHA-256 esadecimale del documento, al massimo 64 caratteri |
+| `Content-Type` | sì | `application/json`; altro → `415` |
+
+```json
+{
+  "rfqNumber": "RFQ-2026-000002",
+  "supplierVatNumber": "IT11111111111",
+  "currency": "EUR",
+  "validUntil": "2027-01-31",
+  "lines": [ { "sku": "DEMO-001", "unitPrice": "1.1000", "leadTimeDays": 10 } ]
+}
+```
+
+| Caso | Status | Che cosa torna |
+|---|---|---|
+| bozza creata | `201` | `{offerId, status:"DRAFT", source:"INTAKE", rfqNumber, supplierVatNumber, lineCount}` |
+| stessa chiave, stesso corpo | `200` | la stessa offerta, nessun duplicato |
+| stessa chiave, corpo diverso | `409` | `idempotency_key_reused` |
+| dati incoerenti | `422` | `intake_validation_failed` con **tutti** i problemi in `errors[]` e nessuna scrittura |
+| troppe chiamate | `429` | con `Retry-After` |
+
+Il corpo non può contenere `status`, `totalAmount`, `subtotal`, `offerId`, `source`: stato e
+importi li decide il server. L'offerta nasce **`DRAFT`**: la presentazione resta un atto del buyer
+con `POST /api/v1/offers/{id}/submit`.
+
+### Il workflow n8n
+
+In `n8n/`:
+
+| Percorso | Contenuto |
+|---|---|
+| `workflows/smart-offer-intake.json` | il workflow esportato: nessuna credenziale, nessuna chiave |
+| `prompts/extraction.md` | il prompt canonico che riceve il modello |
+| `schema/extraction-result.schema.json` | lo schema JSON della risposta attesa |
+| `samples/*.pdf` | cinque PDF **sintetici** con layout diversi, più il generatore (`GenerateSamples.java`) |
+
+Il flusso: legge il PDF dal disco, ne calcola l'impronta SHA-256 (è la chiave di idempotenza),
+estrae il testo, chiede l'estrazione al modello (**un solo punto** del workflow, con due
+implementazioni intercambiabili — cloud o Ollama — scelte da una variabile), valida lo schema della
+risposta, normalizza i dati nel contratto dell'endpoint e lo chiama. Se il modello restituisce una
+forma sbagliata il workflow si ferma lì e non produce la chiamata. I campi che il modello dichiara
+mancanti o ambigui (`null` più una voce in `issues[]`) vengono inviati come `null`: è il backend a
+rifiutarli con l'elenco dei problemi, e l'esito resta visibile nell'esecuzione.
+
+**Avvio in locale.** Serve un'istanza n8n (per esempio il container ufficiale) con la cartella
+`n8n/` montata e alcune variabili:
+
+```powershell
+docker run -d --name supplierops-n8n -p 5680:5678 `
+  -v "${PWD}\n8n:/files" `
+  -e N8N_BLOCK_ENV_ACCESS_IN_NODE=false -e NODE_FUNCTION_ALLOW_BUILTIN=crypto `
+  -e N8N_RESTRICT_FILE_ACCESS_TO=/files `
+  -e SUPPLIEROPS_INTAKE_DIR=/files `
+  -e SUPPLIEROPS_INTAKE_PDF=/files/samples/01-offerta-tabella-semplice.pdf `
+  -e SUPPLIEROPS_BASE_URL=http://host.docker.internal:8080 `
+  -e SUPPLIEROPS_INTAKE_API_KEY=<la stessa chiave configurata nell'applicazione> `
+  -e EXTRACTION_PROVIDER=ollama -e EXTRACTION_MODEL=qwen2.5-coder:7b `
+  -e OLLAMA_URL=http://host.docker.internal:11434 `
+  n8nio/n8n
+```
+
+| Variabile | Uso |
+|---|---|
+| `SUPPLIEROPS_INTAKE_DIR` | la cartella `n8n/` vista da n8n: da lì si leggono prompt e schema |
+| `SUPPLIEROPS_INTAKE_PDF` | il PDF da elaborare |
+| `SUPPLIEROPS_BASE_URL` | l'applicazione SupplierOps (per esempio `http://localhost:8080`) |
+| `SUPPLIEROPS_INTAKE_API_KEY` | la chiave dell'endpoint, la stessa configurata nell'applicazione |
+| `EXTRACTION_PROVIDER` | `cloud` (default) oppure `ollama` |
+| `EXTRACTION_MODEL` | il nome del modello, di un provider che segua le istruzioni |
+| `EXTRACTION_CLOUD_URL`, `EXTRACTION_CLOUD_API_KEY` | endpoint e chiave del provider cloud, usati solo con `cloud` |
+| `OLLAMA_URL` | endpoint di Ollama, usato solo con `ollama` (default `http://localhost:11434`) |
+| `N8N_RESTRICT_FILE_ACCESS_TO=/files`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` | servono al workflow per leggere i file, calcolare l'hash e usare le variabili |
+
+Poi si importa il workflow e lo si esegue (dalla UI con «Execute workflow», oppure da riga di
+comando):
+
+```powershell
+docker exec supplierops-n8n n8n import:workflow --input=/files/workflows/smart-offer-intake.json
+docker exec -e N8N_RUNNERS_ENABLED=false -e N8N_RUNNERS_BROKER_PORT=5699 `
+  -e N8N_RESTRICT_FILE_ACCESS_TO=/files -e NODE_FUNCTION_ALLOW_BUILTIN=crypto `
+  -e SUPPLIEROPS_INTAKE_PDF=/files/samples/01-offerta-tabella-semplice.pdf `
+  supplierops-n8n n8n execute --id=supplieropsIntak
+```
+
+**Richiesta di prova.** I campioni citano `RFQ-2026-000002`: con il seed dimostrativo attivo, la
+prima richiesta creata dopo il seed prende quel numero. Basta crearla come buyer
+(`POST /api/v1/rfqs` con i prodotti `DEMO-001`…`DEMO-004` e i tre fornitori) e inviarla
+(`POST /api/v1/rfqs/{id}/send`).
+
+| Campione | Esito atteso |
+|---|---|
+| `01-offerta-tabella-semplice.pdf` | `201`: bozza per Officina Meccanica Alfa |
+| `02-offerta-intestazione.pdf` | `201`: bozza per Metalli Beta |
+| `03-offerta-due-colonne.pdf` | `201`: bozza per Forniture Gamma |
+| `04-offerta-dato-ambiguo.pdf` | `422` con `validUntil` fra i problemi (la validità è dichiarata due volte) |
+| `05-offerta-sku-inesistente.pdf` | `422` con `lines[2].sku` (DEMO-005) e la copertura mancante |
+
+Il campione 4 contiene **di proposito** un dato ambiguo: la validità dell'offerta compare due volte
+con date diverse. Il modello dichiara il problema, il valore non viene usato e la richiesta viene
+rifiutata elencando il campo. Un modello piccolo può sbagliare il formato dei numeri (in Italia i
+prezzi si scrivono con la virgola): in quel caso il `422` lo dice, campo per campo.
+
+**Senza n8n** il progetto si avvia, si testa e passa la CI come sempre: l'endpoint si chiama anche
+a mano (per esempio da Swagger UI: lo schema `bearer` non gli si applica, la sua credenziale è
+`X-Intake-Key`) e i test automatici coprono contratto, validazione, idempotenza e rate limit.
 
 ## Stack
 
@@ -177,6 +307,7 @@ Nessuna credenziale è presente nel repository.
 | `SPRINGDOC_ENABLED` | espone `/v3/api-docs` e Swagger UI | `true`; con `false` entrambi rispondono `404` |
 | `SUPPLIEROPS_DEMO_SEED` | crea i dati dimostrativi all'avvio | `false`; in Compose `true` |
 | `SUPPLIEROPS_DEMO_PASSWORD` | password comune delle utenze demo | vuota: valore dimostrativo del README |
+| `SUPPLIEROPS_INTAKE_API_KEY` | chiave dell'endpoint di intake (`X-Intake-Key`) | **nessuno**: senza, l'endpoint risponde `503` |
 | `APP_PORT` | porta host dell'app in Compose | `8080` |
 | `DB_POOL_MAX_SIZE` | connessioni massime Hikari | `5`; nel Blueprint Render `3` |
 | `DB_POOL_MIN_IDLE` | connessioni minime inattive | `1` |
@@ -393,6 +524,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `GET /api/v1/reports/suppliers` | tutti i ruoli autenticati | elenco paginato, una voce per fornitore, ordinato **solo** per `supplierName`; finestra `from`/`to` inclusiva su `approved_at` (UTC), default ultimi 90 giorni; `from > to` e `sort` fuori whitelist → `400`; `value` è `null` quando il denominatore è zero |
 | `GET /api/v1/reports/suppliers/{id}` | tutti i ruoli autenticati | le quattro metriche più i conteggi che le compongono (ordini approvati, completati, con consegna, righe, incidenti per tipo, incidenti aperti); fornitore inesistente → `404`. Il modulo è in sola lettura: nessun `POST`, `PUT`, `PATCH` o `DELETE` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
+| `POST /api/v1/intake/offers` | chiave `X-Intake-Key` | crea una **bozza** dai dati estratti da un documento: `201` con la bozza, `200` se la stessa chiave ripropone lo stesso contenuto, `409 idempotency_key_reused` se il contenuto è diverso, `422 intake_validation_failed` con tutti i problemi elencati e nessuna scrittura, `429` con `Retry-After`. Rate limit proprio (30 al minuto per IP). Vedi «Intake di offerte da documento» |
 | `GET /v3/api-docs`, `GET /swagger-ui/index.html` | pubblico | descrizione OpenAPI e interfaccia Swagger; schema `bearer` globale. Con `SPRINGDOC_ENABLED=false` entrambe rispondono `404` |
 
 ## Test
@@ -401,13 +533,15 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**300 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**336 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
 il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
 dell'adempimento dalle quantità, l'escaping del termine di ricerca, gli arrotondamenti dei KPI
-(quattro decimali, denominatore zero → `null`) e il rate limiter del login (soglia, chiave e scadenza
-della finestra con un orologio controllato). I test API e d'integrazione avviano un container
+(quattro decimali, denominatore zero → `null`), il rate limiter del login (soglia, chiave e scadenza
+della finestra con un orologio controllato), il confronto della chiave dell'intake (in tempo costante)
+e il parser del contratto di intake (campi mancanti, tipi, formato, campi non ammessi). I test API e
+d'integrazione avviano un container
 `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
 casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
 altrimenti i test falliscono e non vengono saltati in silenzio. Un unico **test end-to-end** percorre
@@ -426,8 +560,17 @@ con token costruiti. Il **seeder dimostrativo** è provato su PostgreSQL 18 real
 conta le entità, verifica gli stati (RFQ `AWARDED`, offerta `SELECTED`, ordine `APPROVED`, adempimento
 `PARTIALLY_RECEIVED`, incidente `OPEN`) e lo esegue altre due volte per dimostrare l'idempotenza. Il
 **resolver dell'IP** del rate limit è coperto da unit test: header assente, valore falsificato dal
-client, un proxy e due proxy. I test che ragionano sulle scadenze usano la data **UTC** dell'applicazione, non
-quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una. Solo i test:
+client, un proxy e due proxy. L'**intake** è coperto da test propri: autenticazione con la chiave e
+non con un token (401, 403, 400, 415), validazione stretta con più problemi elencati insieme e
+nessuna scrittura verificata sul database, campi che deciderebbero stato o importi rifiutati,
+idempotenza (stessa chiave e stesso corpo → `200` con la stessa offerta; contenuto diverso → `409`;
+due chiamate simultanee → una sola offerta), bozza che il buyer presenta e ritrova nel confronto,
+rate limit dell'endpoint indipendente da quello del login. Il **workflow n8n** non è un requisito:
+non entra in CI e la suite non lo esegue. I test che ragionano sulle scadenze usano la data **UTC**
+dell'applicazione, non quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una.
+La build dà lo stesso esito su ogni macchina: i valori che decidono l'esito dei test sono fissati
+nella configurazione di Surefire (`systemPropertyVariables`), che nessuna variabile d'ambiente del
+termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 `.\mvnw -B test`.
 
 ## Struttura
@@ -445,6 +588,7 @@ src/main/java/com/supplierops
   delivery/{domain,dto,repository,service,web}
   incident/{domain,dto,repository,service,web}
   report/{domain,dto,repository,service,web}
+  intake/{dto,service,web}            intake da documento: chiave API, validazione, idempotenza
   demo/                              seeder dimostrativo (infrastruttura, non dominio)
 src/main/resources
   application.yml                    configurazione (nessun segreto)
@@ -456,7 +600,12 @@ src/main/resources
   db/migration/V6__purchase_orders.sql ordini, righe con snapshot e approvazione
   db/migration/V7__deliveries_incidents.sql consegne, righe di consegna e incidenti
   db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
+  db/migration/V9__offer_intake.sql  provenienza dell'offerta e chiave di idempotenza dell'intake
 src/test/java/com/supplierops         unit test e test API/Testcontainers
+n8n/workflows/smart-offer-intake.json  workflow n8n esportato (senza credenziali)
+n8n/prompts/extraction.md           prompt canonico dell'estrazione
+n8n/schema/extraction-result.schema.json schema JSON della risposta del modello
+n8n/samples/                        cinque PDF sintetici con layout diversi e il generatore
 Dockerfile                          immagine multi-stage (JRE 21 Temurin, non root, healthcheck)
 .dockerignore                       contesto di build senza segreti, docs e target
 compose.yaml                        PostgreSQL 18 + applicazione + volume + healthcheck
@@ -499,6 +648,15 @@ codice e disponibile su `/v3/api-docs`.
 - **KPI non misurati con `EXPLAIN ANALYZE`.** Le query sono aggregate e il numero di query non
   dipende dai fornitori; non esiste un indice dedicato su `purchase_order.approved_at`. Con i volumi
   della demo non serve, e la prima cosa da misurare sarebbe proprio questa.
+- **Intake: limiti dichiarati.** Il rate limit dell'endpoint è in memoria e per IP, quindi per
+  istanza come quello del login; la chiave API non scade e si revoca cambiando la variabile e
+  riavviando. L'idempotenza confronta il corpo con l'offerta già creata: se il buyer modifica la
+  bozza, un retry dello stesso documento riceve `409` invece di `200` (il documento va reinviato con
+  una chiave nuova). Un modello che non segue il formato richiesto (per esempio i prezzi con la
+  virgola) riceve un `422` leggibile: l'errore è visibile, non silenzioso. Il workflow n8n è
+  orchestrato e provato in locale; **non gira in CI** e nessun test dipende da n8n o da un modello.
+  Si lavora solo su **PDF sintetici**: nessun documento reale va inviato a un provider esterno senza
+  una valutazione di privacy, costi e trattamento dati.
 - **Fuori dalla v1.** CORS/CSRF definitivi per una SPA, cookie HttpOnly per il refresh, resi e note
-  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN, estensione AI/n8n e frontend
-  sono nelle milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).
+  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN e frontend sono nelle
+  milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).

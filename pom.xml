@@ -123,6 +123,25 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
                     <argLine>-Xshare:off -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                    <!-- I test devono dare lo stesso esito su ogni macchina. Le system property
+                         battono sia le variabili d'ambiente della shell sia i file di
+                         configurazione: senza queste righe una SUPPLIEROPS_DEMO_SEED=true
+                         esportata farebbe girare il seeder dimostrativo dentro gli altri test
+                         (utenti e documenti in più), una chiave d'intake esportata cambierebbe
+                         o spegnerebbe l'endpoint (503), un segreto JWT corto impedirebbe l'avvio
+                         dei contesti e delle credenziali di bootstrap esportate creerebbero un
+                         amministratore in ogni test. Le classi che hanno bisogno di valori
+                         diversi li dichiarano in @SpringBootTest(properties = ...), che ha
+                         precedenza anche su queste. La guardia è in TestEnvironmentIsolationTest. -->
+                    <systemPropertyVariables>
+                        <supplierops.demo.seed>false</supplierops.demo.seed>
+                        <supplierops.intake.api-key>test-only-intake-key-0123456789</supplierops.intake.api-key>
+                        <supplierops.security.jwt.secret>test-only-jwt-secret-0123456789abcdef</supplierops.security.jwt.secret>
+                        <supplierops.bootstrap.admin.email></supplierops.bootstrap.admin.email>
+                        <supplierops.bootstrap.admin.password></supplierops.bootstrap.admin.password>
+                        <springdoc.api-docs.enabled>true</springdoc.api-docs.enabled>
+                        <springdoc.swagger-ui.enabled>true</springdoc.swagger-ui.enabled>
+                    </systemPropertyVariables>
                 </configuration>
             </plugin>
         </plugins>

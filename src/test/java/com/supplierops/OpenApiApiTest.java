@@ -45,7 +45,8 @@ class OpenApiApiTest extends AbstractApiIntegrationTest {
                 "/api/v1/orders/{orderId}/incidents",
                 "/api/v1/incidents",
                 "/api/v1/reports/suppliers",
-                "/api/v1/reports/suppliers/{id}"}) {
+                "/api/v1/reports/suppliers/{id}",
+                "/api/v1/intake/offers"}) {
             assertThat(paths.has(path)).as("percorso mancante: %s", path).isTrue();
         }
 

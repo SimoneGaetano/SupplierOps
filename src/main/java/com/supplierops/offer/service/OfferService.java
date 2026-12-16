@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -37,6 +38,7 @@ import com.supplierops.offer.domain.OfferStatus;
 import com.supplierops.offer.dto.CreateOfferRequest;
 import com.supplierops.offer.dto.OfferComparisonResponse;
 import com.supplierops.offer.dto.OfferDetailResponse;
+import com.supplierops.offer.dto.OfferIntakeSnapshot;
 import com.supplierops.offer.dto.OfferLineRequest;
 import com.supplierops.offer.dto.OfferSummaryResponse;
 import com.supplierops.offer.dto.ReplaceOfferLinesRequest;
@@ -180,18 +182,78 @@ public class OfferService {
                                             CurrentActor actor) {
         Offer offer = findForActor(offerId, actor);
         offer.requireEditable();
-        Map<UUID, RfqLine> rfqLines = resolveLines(offer.getRfq().getId(), request.lines());
-
-        offerLineRepository.deleteByOfferId(offerId);
-        List<OfferLine> lines = new ArrayList<>();
-        for (OfferLineRequest lineRequest : request.lines()) {
-            OfferLine line = new OfferLine(offer, rfqLines.get(lineRequest.rfqLineId()),
-                    lineRequest.unitPrice(), lineRequest.leadTimeDays());
-            line.changeNote(textOrNull(lineRequest.note()));
-            lines.add(line);
-        }
-        offerLineRepository.saveAll(lines);
+        applyLines(offer, request.lines());
         return detailOf(offer);
+    }
+
+    /**
+     * Registra una bozza a partire dai dati estratti da un documento commerciale.
+     *
+     * <p>È la stessa registrazione di {@link #create}, con due differenze volute: il chiamante è
+     * l'endpoint di intake, che non ha un utente autenticato e quindi non ha un ambito da
+     * applicare, e l'offerta nasce con {@code source = INTAKE} e la chiave di idempotenza che l'ha
+     * prodotta. Le precondizioni sono le stesse — richiesta che accetta offerte, fornitore invitato
+     * e attivo, una sola offerta per coppia richiesta/fornitore — e restano qui: l'intake non
+     * riscrive nessuna regola del dominio, si limita a chiamare questo caso d'uso.</p>
+     *
+     * <p>Righe e validità si applicano nella stessa transazione della creazione: una bozza senza
+     * righe o con righe a metà non esiste. Lo stato resta {@code DRAFT}: presentare l'offerta è un
+     * atto del buyer con l'endpoint normale.</p>
+     *
+     * @param rfq richiesta di offerta, già risolta per numero dal chiamante
+     * @param supplier fornitore invitato, già risolto per partita IVA dal chiamante
+     * @param intakeReference chiave di idempotenza della chiamata di intake
+     * @param currency valuta dichiarata dal documento: deve essere quella configurata
+     * @param validUntil ultimo giorno di validità dichiarato dal documento
+     * @param note nota facoltativa dell'offerta
+     * @param lines righe da quotare, una per ogni riga della richiesta
+     */
+    @Transactional
+    public OfferDetailResponse createFromIntake(Rfq rfq, Supplier supplier, String intakeReference,
+                                                String currency, LocalDate validUntil, String note,
+                                                List<OfferLineRequest> lines) {
+        requireAcceptsOffers(rfq, LocalDate.now(clock));
+        if (!rfqService.isInvited(rfq.getId(), supplier.getId())) {
+            throw new SupplierNotInvitedException(supplier.getName(), rfq.getNumber());
+        }
+        if (!supplier.isActive()) {
+            throw new InactiveSupplierException(supplier.getName());
+        }
+        if (offerRepository.existsByRfqIdAndSupplierId(rfq.getId(), supplier.getId())) {
+            throw new OfferAlreadyExistsException(supplier.getName(), rfq.getNumber());
+        }
+
+        Offer offer = Offer.fromIntake(rfq, supplier, currency(currency), intakeReference);
+        offer.changeValidity(validUntil);
+        offer.changeNote(textOrNull(note));
+        offerRepository.save(offer);
+        applyLines(offer, lines);
+        return detailOf(offer);
+    }
+
+    /**
+     * Offerta creata da una chiave di idempotenza dell'intake, se esiste.
+     *
+     * <p>È il caso d'uso di lettura che rende possibile l'idempotenza: l'endpoint di intake chiede
+     * se quella chiave ha già prodotto un'offerta e, in caso affermativo, confronta il corpo della
+     * richiesta con ciò che l'offerta dichiara. L'offerta si legge con le righe, il fornitore e la
+     * richiesta: la risposta di un retry deve poter essere costruita senza altre query.</p>
+     */
+    @Transactional(readOnly = true)
+    public Optional<OfferIntakeSnapshot> findIntakeSnapshot(String intakeReference) {
+        return offerRepository.findByIntakeReference(intakeReference).map(this::intakeSnapshotOf);
+    }
+
+    /**
+     * Dice se il fornitore ha già un'offerta per la richiesta.
+     *
+     * <p>Serve all'intake per elencare fra i problemi ciò che il dominio rifiuterebbe comunque:
+     * l'unicità della coppia richiesta/fornitore resta una regola di questo modulo, qui solo
+     * interrogabile.</p>
+     */
+    @Transactional(readOnly = true)
+    public boolean existsFor(UUID rfqId, UUID supplierId) {
+        return offerRepository.existsByRfqIdAndSupplierId(rfqId, supplierId);
     }
 
     /**
@@ -363,6 +425,40 @@ public class OfferService {
     }
 
     /**
+     * Sostituisce le righe dell'offerta con quelle indicate.
+     *
+     * <p>Le righe nuove vengono risolte <strong>prima</strong> della cancellazione: una riga
+     * inesistente, appartenente a un'altra richiesta o ripetuta produce un errore senza perdere le
+     * righe già registrate. È lo stesso passo per la composizione di una bozza e per la creazione
+     * da intake, che non ripete la regola.</p>
+     */
+    private void applyLines(Offer offer, List<OfferLineRequest> requests) {
+        Map<UUID, RfqLine> rfqLines = resolveLines(offer.getRfq().getId(), requests);
+
+        offerLineRepository.deleteByOfferId(offer.getId());
+        List<OfferLine> lines = new ArrayList<>();
+        for (OfferLineRequest lineRequest : requests) {
+            OfferLine line = new OfferLine(offer, rfqLines.get(lineRequest.rfqLineId()),
+                    lineRequest.unitPrice(), lineRequest.leadTimeDays());
+            line.changeNote(textOrNull(lineRequest.note()));
+            lines.add(line);
+        }
+        offerLineRepository.saveAll(lines);
+    }
+
+    /** Offerta di intake in forma di snapshot: i dati del documento, senza riferimenti interni. */
+    private OfferIntakeSnapshot intakeSnapshotOf(Offer offer) {
+        List<OfferIntakeSnapshot.Line> lines = offerLineRepository
+                .findDetailedByOfferId(offer.getId()).stream()
+                .map(line -> new OfferIntakeSnapshot.Line(line.getRfqLine().getProduct().getSku(),
+                        line.getUnitPrice(), line.getLeadTimeDays(), line.getNote()))
+                .toList();
+        return new OfferIntakeSnapshot(offer.getId(), offer.getStatus(), offer.getSource(),
+                offer.getRfq().getNumber(), offer.getSupplier().getVatNumber(), offer.getCurrency(),
+                offer.getValidUntil(), offer.getNote(), lines);
+    }
+
+    /**
      * Una riga del confronto: quantità della richiesta e valori di ciascuna offerta nello stesso
      * ordine delle offerte.
      */
@@ -484,8 +580,13 @@ public class OfferService {
         }
     }
 
-    /** Valuta configurata, unica ammessa: nessuna conversione e nessun confronto tra valute. */
-    private String configuredCurrency() {
+    /**
+     * Valuta configurata, unica ammessa: nessuna conversione e nessun confronto tra valute.
+     *
+     * <p>È pubblica perché l'endpoint di intake elenca fra i problemi una valuta diversa da questa:
+     * la regola resta di questo modulo e viene solo interrogata, non ripetuta.</p>
+     */
+    public String configuredCurrency() {
         return properties.currency().trim().toUpperCase(Locale.ROOT);
     }
 

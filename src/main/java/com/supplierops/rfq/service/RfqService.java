@@ -256,6 +256,19 @@ public class RfqService {
     }
 
     /**
+     * Richiesta per numero leggibile.
+     *
+     * <p>È il modo con cui l'endpoint di intake identifica la richiesta: il documento commerciale
+     * porta il numero che il fornitore ha letto, non un identificativo interno. Non applica ambito
+     * perché l'intake non agisce per conto di una persona: la chiave API non ha un proprietario.
+     * L'entità resta gestita nella transazione del chiamante.</p>
+     */
+    @Transactional(readOnly = true)
+    public Optional<Rfq> findByNumber(String number) {
+        return rfqRepository.findByNumber(number);
+    }
+
+    /**
      * Riga per identificativo, senza vincolo di ambito: serve al chiamante per distinguere una riga
      * inesistente da una riga di un'altra richiesta di offerta.
      */

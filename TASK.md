@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.3  
+**Versione:** 2.5  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -221,6 +221,12 @@ Vincoli:
 - L'output AI è un dato non attendibile; si prevedono errori, campi mancanti, duplicati, retry e idempotenza.
 - Nessun documento o dato aziendale a provider esterni senza valutazione esplicita di privacy, costi e trattamento dati. Il self-hosting di n8n non garantisce da solo conformità GDPR.
 - Se l'estensione risulta sproporzionata o poco affidabile, può essere ridotta o rinviata senza compromettere il core.
+- I documenti commerciali sono **eterogenei**: layout, intestazioni, tabelle e modi di presentare i dati cambiano da fornitore a fornitore. L'estrazione deve interpretarli, non cercare posizioni fisse. Quando un dato obbligatorio non è identificabile con sufficiente affidabilità, va dichiarato **mancante o ambiguo**, mai inventato: la validazione deterministica resta di SupplierOps.
+
+### Assistente in sola lettura (estensione successiva, dopo il frontend)
+Un assistente conversazionale può rispondere a domande sui dati del progetto (stato degli ordini, KPI, contenuto di una RFQ) e spiegare le regole di dominio. Vincoli: è **in sola lettura per costruzione** — non crea, modifica, conferma, approva né seleziona nulla; risponde citando i record su cui si basa; quando i dati non bastano lo dichiara invece di stimare; non esprime giudizi automatici sui fornitori né classifiche. Ogni affermazione numerica deve rimandare a un record o a un endpoint. L'efficacia si misura su un insieme di domande con risposta attesa, non sull'impressione.
+
+Non si addestra un modello sui documenti del progetto: la conoscenza del dominio entra in un **digest breve e versionato**, i permessi sono applicati **dal server** (l'assistente usa il token dell'utente e riceve i rifiuti, traducendoli in una spiegazione), gli strumenti sono **pochi, in sola lettura e con parametri tipizzati**. Un'operazione che non esiste come strumento non può essere eseguita. Le domande d'oro includono anche casi di rifiuto.
 
 ### AI locale
 È possibile sperimentare con Ollama in locale. Non presumere che un modello locale sia raggiungibile dal deployment cloud. Il core non dipende da Ollama.
@@ -263,8 +269,11 @@ Ogni milestone viene pianificata quando è il momento di realizzarla, sulla base
 - **M8 — KPI e report essenziali:** poche metriche di procurement. Formule, denominatori ed esclusioni si definiscono e approvano all'inizio della milestone; query motivate e test approfonditi. Nessun sistema di analytics esteso.
 - **M9 — Consolidamento backend:** test sui flussi end-to-end/integration, sicurezza, gestione errori, OpenAPI, README, refactoring motivato e verifica di completezza.
 - **M10 — Deployment e demo:** configurazione ambiente, database gestito, deployment, smoke test, dati dimostrativi e documentazione della demo. Docker Compose resta la demo locale riproducibile.
-- **M11 — Estensione opzionale Smart Offer Intake (n8n + AI/OCR):** soltanto dopo M10 e con il core stabile, testato e deployabile. Non blocca il completamento del progetto.
-- **Frontend React/TypeScript:** estensione successiva separata, dopo il backend verificato.
+- **M11 — Smart Offer Intake (n8n + AI/OCR, opzionale):** soltanto dopo M10 e con il core stabile, testato e deployabile. Il backend di intake è testabile senza modello; il workflow n8n è orchestrazione, esportato nel repository. Non blocca il completamento del progetto.
+- **M11.5 — Intake nella demo pubblica (facoltativo):** rendere il processo provabile dalla demo pubblica senza costi ricorrenti. Si valuta n8n ospitato su un servizio gratuito misurando persistenza, risorse, cold start e limiti; l'attivazione pubblica non passa da strumenti che richiedono permessi di scrittura sul repository; chiavi AI e chiave d'intake non arrivano mai al browser; l'architettura non si piega a un piano gratuito (se nessuna opzione gratuita regge, l'intake resta dimostrabile in locale).
+- **M12 — Ricerca globale (facoltativa, senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
+- **Frontend React/TypeScript:** estensione successiva separata, dopo il backend verificato; include la ricerca e prepara il terreno all'assistente.
+- **Assistente in sola lettura (facoltativo, dopo il frontend):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10).
 - **Gestione documentale:** estensione successiva separata, soltanto se emerge un bisogno concreto.
 
 ### Criteri di uscita di M0
@@ -303,13 +312,22 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M10, completata**: applicazione Spring Boot 4.2.0 su Java 21
-con PostgreSQL 18, migrazioni Flyway V1–V8, autenticazione JWT con refresh token ruotati e revocabili,
+Il progetto è alla **M11, completata in locale**: applicazione Spring Boot 4.2.0 su Java 21
+con PostgreSQL 18, migrazioni Flyway V1–V9, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
 Swagger UI attivi di default con interruttore, rate limit del login e pulizia periodica dei refresh
 token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e di concorrenza) è
-verde con **300 test**.
+verde con **335 test**.
+
+La M11 aggiunge l'**intake da documento** (estensione facoltativa: il core funziona senza): un endpoint
+dedicato `POST /api/v1/intake/offers` che riceve i dati estratti da un documento commerciale e crea una
+**bozza** di offerta (`DRAFT`, `source=INTAKE`), con chiave API dedicata (`X-Intake-Key`), idempotenza
+sulla chiave del documento (SHA-256) e validazione stretta che elenca tutti i problemi in un `422`
+senza scrivere nulla. Un workflow n8n esportato nel repository (`n8n/`), con prompt canonico, schema
+JSON e cinque PDF sintetici con impaginazioni diverse, trasforma un PDF in quella chiamata; la chiamata
+al modello sta in un solo punto e si può sostituire il provider senza toccare il backend. La
+presentazione dell'offerta resta un atto del buyer.
 
 La M10 aggiunge il deployment e la demo: un `Dockerfile` multi-stage con JRE 21 Temurin, utente non root
 e healthcheck; un `docker compose up` che avvia database e applicazione con un comando, mentre
@@ -329,5 +347,5 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M11 (opzionale) o il frontend React; monitorare la demo e i limiti dei piani
-gratuiti.**
+**Prossima azione: M11.5 (intake nella demo pubblica, facoltativo) oppure M12 (ricerca globale, senza
+AI) e poi il frontend React; monitorare la demo e i limiti dei piani gratuiti.**

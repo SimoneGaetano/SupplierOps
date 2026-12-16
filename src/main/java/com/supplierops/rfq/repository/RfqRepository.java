@@ -51,6 +51,13 @@ public interface RfqRepository extends JpaRepository<Rfq, UUID> {
     long nextNumber();
 
     /**
+     * Richiesta per numero leggibile. Il numero è unico e generato dal server, quindi identifica il
+     * documento quanto l'identificativo; serve all'endpoint di intake, che dal documento riceve
+     * solo il numero.
+     */
+    Optional<Rfq> findByNumber(String number);
+
+    /**
      * Prima richiesta con questo titolo, senza distinzione di maiuscole.
      *
      * <p>Serve alla verifica di idempotenza del seeder dimostrativo: il titolo è un marcatore

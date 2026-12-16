@@ -140,6 +140,14 @@ class DatabaseIntegrationTest {
                 .containsEntry("type", "SQL")
                 .containsEntry("success", true);
 
+        Map<String, Object> offerIntake = jdbcTemplate.queryForMap(
+                "select version, description, type, success from flyway_schema_history where version = '9'");
+
+        assertThat(offerIntake)
+                .containsEntry("version", "9")
+                .containsEntry("type", "SQL")
+                .containsEntry("success", true);
+
         assertThat(jdbcTemplate.queryForObject(
                 "select count(*) from flyway_schema_history where success = false", Integer.class)).isZero();
 
@@ -198,8 +206,24 @@ class DatabaseIntegrationTest {
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("8");
+        assertThat(current.getVersion().getVersion()).isEqualTo("9");
         assertThat(flyway.info().pending()).isEmpty();
+
+        // M11 non aggiunge tabelle: aggiunge la provenienza dell'offerta e la chiave di
+        // idempotenza dell'intake, quest'ultima unica. Le offerte già presenti restano MANUAL.
+        assertThat(jdbcTemplate.queryForObject("""
+                select column_default from information_schema.columns
+                 where table_schema = 'public' and table_name = 'offer' and column_name = 'source'
+                """, String.class)).contains("MANUAL");
+        assertThat(jdbcTemplate.queryForObject("""
+                select is_nullable from information_schema.columns
+                 where table_schema = 'public' and table_name = 'offer'
+                   and column_name = 'intake_reference'
+                """, String.class)).isEqualTo("YES");
+        assertThat(jdbcTemplate.queryForObject("""
+                select indexdef from pg_indexes
+                 where schemaname = 'public' and indexname = 'uq_offer_intake_reference'
+                """, String.class)).contains("UNIQUE", "intake_reference");
     }
 
     @Test

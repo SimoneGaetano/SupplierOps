@@ -148,6 +148,13 @@ public class SecurityConfig {
                         // rotte non esistono e rispondono 404.
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // Intake da documento: non è un utente e non porta un token. La credenziale
+                        // è una chiave API dedicata, verificata in tempo costante dal filtro
+                        // dell'endpoint, che risponde 401/403/429 prima di arrivare qui. Per la
+                        // catena di sicurezza la rotta è quindi pubblica: se lo dicesse in altro
+                        // modo, la pipeline dovrebbe autenticarsi come una persona, che è
+                        // esattamente ciò che non deve accadere.
+                        .requestMatchers("/api/v1/intake/**").permitAll()
                         // Il cambio password è self-service: va dichiarato prima della regola
                         // ADMIN su /api/v1/users/**, altrimenti un BUYER non potrebbe usarlo.
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/password").authenticated()

@@ -1,0 +1,67 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Length 1885 >>
+stream
+BT /F2 14 Tf 1 0 0 1 50 782 Tm (METALLI BETA S.p.A.) Tj ET
+BT /F1 9 Tf 1 0 0 1 50 766 Tm (Via delle Industrie 12 - 25100 Brescia \(BS\)) Tj ET
+BT /F1 9 Tf 1 0 0 1 50 753 Tm (Tel. 030 000000 - vendite@beta.example) Tj ET
+BT /F3 9 Tf 1 0 0 1 400 782 Tm (P. IVA IT 222 222 22222) Tj ET
+1 w 50 742 m 545 742 l S
+BT /F1 10 Tf 1 0 0 1 50 716 Tm (Brescia, 09/12/2026) Tj ET
+BT /F1 10 Tf 1 0 0 1 400 716 Tm (Spett.le Ufficio Acquisti) Tj ET
+BT /F1 10 Tf 1 0 0 1 400 702 Tm (SupplierOps Demo) Tj ET
+0.80 w 380 636 165 46 re S
+BT /F2 9 Tf 1 0 0 1 388 670 Tm (RIFERIMENTI) Tj ET
+BT /F3 8 Tf 1 0 0 1 388 658 Tm (Vs. richiesta: RFQ-2026-000002) Tj ET
+BT /F3 8 Tf 1 0 0 1 388 646 Tm (Nostro rif.: OFF-2026-114) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 672 Tm (Oggetto: risposta alla Vs. richiesta di offerta) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 640 Tm (Con riferimento alla Vs. richiesta, con la presente offriamo quanto segue:) Tj ET
+BT /F1 10 Tf 1 0 0 1 60 606 Tm (DEMO-001 - Viti M8 zincate) Tj ET
+BT /F1 9 Tf 1 0 0 1 80 594 Tm (prezzo unitario EUR 1,1500, consegna 10 giorni) Tj ET
+BT /F1 10 Tf 1 0 0 1 60 568 Tm (DEMO-002 - Acciaio in barre) Tj ET
+BT /F1 9 Tf 1 0 0 1 80 556 Tm (prezzo unitario EUR 8,2000, consegna 8 giorni) Tj ET
+BT /F1 10 Tf 1 0 0 1 60 530 Tm (DEMO-003 - Guanti da officina) Tj ET
+BT /F1 9 Tf 1 0 0 1 80 518 Tm (prezzo unitario EUR 3,6000, consegna 12 giorni) Tj ET
+BT /F1 10 Tf 1 0 0 1 60 492 Tm (DEMO-004 - Nastro isolante) Tj ET
+BT /F1 9 Tf 1 0 0 1 80 480 Tm (prezzo unitario EUR 14,3000, consegna 4 giorni) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 430 Tm (Condizioni: resa franco nostro magazzino, IVA esclusa.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 414 Tm (Tutti i prezzi si intendono in EURO \(EUR\).) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 398 Tm (L'offerta resta valida fino al 28/02/2027.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 356 Tm (Distinti saluti) Tj ET
+BT /F2 10 Tf 1 0 0 1 50 342 Tm (Metalli Beta S.p.A.) Tj ET
+
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000261 00000 n 
+0000000358 00000 n 
+0000000460 00000 n 
+0000000555 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2492
+%%EOF

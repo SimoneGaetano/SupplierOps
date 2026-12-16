@@ -2,6 +2,7 @@ package com.supplierops.supplier.service;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -135,6 +136,19 @@ public class SupplierService {
     public Supplier getById(UUID supplierId) {
         return supplierRepository.findById(supplierId)
                 .orElseThrow(() -> new ResourceNotFoundException("Fornitore non trovato"));
+    }
+
+    /**
+     * Fornitore per partita IVA, già normalizzata (spazi rimossi, maiuscolo).
+     *
+     * <p>È il modo con cui l'endpoint di intake riconosce il fornitore: il documento commerciale
+     * porta la partita IVA, non un identificativo interno. Restituisce anche i fornitori
+     * disattivati, perché la disattivazione è un dato da verificare, non un motivo per non
+     * trovarli. L'entità resta gestita nella transazione del chiamante.</p>
+     */
+    @Transactional(readOnly = true)
+    public Optional<Supplier> findByVatNumber(String vatNumber) {
+        return supplierRepository.findByVatNumber(VatNumber.normalize(vatNumber));
     }
 
     /** Normalizza e verifica la partita IVA: il valore salvato è sempre quello controllato. */

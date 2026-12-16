@@ -115,6 +115,21 @@ supplierops:
   offer:
     currency: EUR
 
+  # Intake da documento commerciale: l'endpoint POST /api/v1/intake/offers non usa un
+  # token utente ma una chiave API dedicata, valida solo lì e confrontata in tempo
+  # costante. La chiave non ha un valore in questo file: arriva dalla variabile
+  # d'ambiente SUPPLIEROPS_INTAKE_API_KEY, che Spring Boot mappa da sola su
+  # `supplierops.intake.api-key`; se manca, l'endpoint risponde 503 e non accetta
+  # chiamate. Il rate limit è proprio dell'endpoint (stesse classi di quello del login,
+  # numeri separati) e conta per IP: un documento arriva quando arriva, non a raffica
+  # come i tentativi di login.
+  intake:
+    rate-limit:
+      max-attempts: 30
+      window: 1m
+      trust-forwarded-for: ${SUPPLIEROPS_TRUST_FORWARDED_FOR:false}
+      trusted-proxy-count: ${SUPPLIEROPS_TRUSTED_PROXY_COUNT:1}
+
   # Bootstrap del primo amministratore: usato solo se il database non ha utenti.
   bootstrap:
     admin:

@@ -74,4 +74,16 @@ public interface OfferRepository extends JpaRepository<Offer, UUID> {
                and o.rfq.id = :rfqId
             """)
     Optional<Offer> findByIdAndRfqId(@Param("offerId") UUID offerId, @Param("rfqId") UUID rfqId);
+
+    /**
+     * Offerta prodotta da una chiave di idempotenza dell'intake, con fornitore e richiesta già
+     * caricati: nome del fornitore, partita IVA e numero della richiesta servono al confronto.
+     */
+    @Query("""
+            select o from Offer o
+              join fetch o.supplier s
+              join fetch o.rfq r
+             where o.intakeReference = :intakeReference
+            """)
+    Optional<Offer> findByIntakeReference(@Param("intakeReference") String intakeReference);
 }

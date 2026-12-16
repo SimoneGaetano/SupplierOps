@@ -9,6 +9,12 @@
 *.sql   text
 *.md    text
 
+# I PDF di esempio dell'intake sono generati senza flussi compressi: non contengono
+# byte nulli, quindi con text=auto Git li scambierebbe per testo e su Windows li
+# riscriverebbe con CRLF al checkout, spostando gli offset della tabella xref e
+# rendendoli illeggibili. Marcati binari restano identici byte per byte.
+*.pdf       binary
+
 mvnw        text eol=lf
 *.sh        text eol=lf
 *.cmd       text eol=crlf

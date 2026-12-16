@@ -75,6 +75,17 @@ public class Offer extends AuditableEntity {
     @Column(name = "rejected_at")
     private Instant rejectedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OfferSource source = OfferSource.MANUAL;
+
+    /**
+     * Chiave di idempotenza della chiamata di intake che ha creato la bozza: {@code null} per le
+     * offerte registrate a mano. È unica nel database, quindi un retry non può produrre un duplicato.
+     */
+    @Column(name = "intake_reference", length = 64)
+    private String intakeReference;
+
     /** Costruttore richiesto da JPA. */
     protected Offer() {
     }
@@ -91,6 +102,26 @@ public class Offer extends AuditableEntity {
         this.supplier = Objects.requireNonNull(supplier, "supplier");
         this.currency = Objects.requireNonNull(currency, "currency");
         this.status = OfferStatus.DRAFT;
+    }
+
+    /**
+     * Registra una bozza a partire da dati estratti da un documento.
+     *
+     * <p>La bozza nasce con lo stesso stato della registrazione manuale: la sola differenza è la
+     * provenienza, con la chiave di idempotenza che l'ha prodotta. Nessuna conferma automatica:
+     * presentare l'offerta resta un atto del buyer.</p>
+     *
+     * @param rfq richiesta di offerta di appartenenza, già verificata dal service
+     * @param supplier fornitore invitato che risponde
+     * @param currency valuta dell'offerta, decisa dal server
+     * @param intakeReference chiave di idempotenza della chiamata di intake, non vuota
+     */
+    public static Offer fromIntake(Rfq rfq, Supplier supplier, String currency,
+                                   String intakeReference) {
+        Offer offer = new Offer(rfq, supplier, currency);
+        offer.source = OfferSource.INTAKE;
+        offer.intakeReference = Objects.requireNonNull(intakeReference, "intakeReference");
+        return offer;
     }
 
     public Rfq getRfq() {
@@ -131,6 +162,14 @@ public class Offer extends AuditableEntity {
 
     public Instant getRejectedAt() {
         return rejectedAt;
+    }
+
+    public OfferSource getSource() {
+        return source;
+    }
+
+    public String getIntakeReference() {
+        return intakeReference;
     }
 
     /**

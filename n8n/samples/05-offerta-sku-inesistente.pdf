@@ -1,0 +1,65 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<< /Length 1258 >>
+stream
+BT /F2 15 Tf 1 0 0 1 200 786 Tm (LISTINO OFFERTA) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 754 Tm (Metalli Beta S.p.A.) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 738 Tm (Partita IVA IT22222222222) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 722 Tm (Richiesta: RFQ-2026-000002) Tj ET
+BT /F1 10 Tf 1 0 0 1 50 706 Tm (Data: 11/12/2026) Tj ET
+1 w 50 676 m 545 676 l S
+BT /F2 9 Tf 1 0 0 1 56 662 Tm (Codice) Tj ET
+BT /F2 9 Tf 1 0 0 1 180 662 Tm (Articolo) Tj ET
+BT /F2 9 Tf 1 0 0 1 400 662 Tm (Prezzo unitario) Tj ET
+BT /F2 9 Tf 1 0 0 1 500 662 Tm (Giorni) Tj ET
+0.50 w 50 652 m 545 652 l S
+BT /F3 9 Tf 1 0 0 1 56 632 Tm (DEMO-001) Tj ET
+BT /F1 9 Tf 1 0 0 1 180 632 Tm (Viti M8 zincate) Tj ET
+BT /F3 9 Tf 1 0 0 1 400 632 Tm (1,2000) Tj ET
+BT /F3 9 Tf 1 0 0 1 500 632 Tm (9) Tj ET
+BT /F3 9 Tf 1 0 0 1 56 612 Tm (DEMO-002) Tj ET
+BT /F1 9 Tf 1 0 0 1 180 612 Tm (Acciaio in barre) Tj ET
+BT /F3 9 Tf 1 0 0 1 400 612 Tm (8,1000) Tj ET
+BT /F3 9 Tf 1 0 0 1 500 612 Tm (7) Tj ET
+BT /F3 9 Tf 1 0 0 1 56 592 Tm (DEMO-005) Tj ET
+BT /F1 9 Tf 1 0 0 1 180 592 Tm (Rondelle piane M8) Tj ET
+BT /F3 9 Tf 1 0 0 1 400 592 Tm (4,5000) Tj ET
+BT /F3 9 Tf 1 0 0 1 500 592 Tm (11) Tj ET
+0.50 w 50 580 m 545 580 l S
+BT /F1 10 Tf 1 0 0 1 50 540 Tm (Prezzi in EUR. Validita: 30/04/2027. Consegna franco nostro magazzino.) Tj ET
+
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000261 00000 n 
+0000000358 00000 n 
+0000000460 00000 n 
+0000000555 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+1865
+%%EOF

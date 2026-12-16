@@ -190,6 +190,31 @@ public abstract class AbstractApiIntegrationTest {
     }
 
     /**
+     * Richiesta con header arbitrari, senza token.
+     *
+     * <p>Serve all'endpoint di intake, che non usa il token utente ma una chiave API propria, e ai
+     * casi che devono inviare un {@code Content-Type} diverso da JSON. Il {@code Content-Type} va
+     * indicato negli header quando il corpo è presente; se manca viene aggiunto quello JSON.</p>
+     */
+    protected ApiResponse requestWithHeaders(String method, String path, String jsonBody,
+                                             Map<String, String> headers) {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path));
+        headers.forEach(builder::header);
+        if (jsonBody == null) {
+            builder.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            boolean declaresContentType = headers.keySet().stream()
+                    .anyMatch(name -> name.equalsIgnoreCase("Content-Type"));
+            if (!declaresContentType) {
+                builder.header("Content-Type", "application/json");
+            }
+            builder.method(method,
+                    HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
+        }
+        return send(builder);
+    }
+
+    /**
      * Campo {@code detail} di un {@code ProblemDetail}, con un messaggio utile se manca.
      *
      * <p>Leggere il corpo di una risposta senza aver verificato che sia davvero un problema produce
