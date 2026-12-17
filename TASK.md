@@ -312,13 +312,14 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M11, completata in locale**: applicazione Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M11.5 — Intake nella demo pubblica**, realizzata in locale (M11 è chiusa,
+verificata e pubblicata: commit `faca844`, CI verde): applicazione Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V9, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
 Swagger UI attivi di default con interruttore, rate limit del login e pulizia periodica dei refresh
 token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e di concorrenza) è
-verde con **335 test**.
+verde con **346 test**.
 
 La M11 aggiunge l'**intake da documento** (estensione facoltativa: il core funziona senza): un endpoint
 dedicato `POST /api/v1/intake/offers` che riceve i dati estratti da un documento commerciale e crea una
@@ -327,7 +328,24 @@ sulla chiave del documento (SHA-256) e validazione stretta che elenca tutti i pr
 senza scrivere nulla. Un workflow n8n esportato nel repository (`n8n/`), con prompt canonico, schema
 JSON e cinque PDF sintetici con impaginazioni diverse, trasforma un PDF in quella chiamata; la chiamata
 al modello sta in un solo punto e si può sostituire il provider senza toccare il backend. La
-presentazione dell'offerta resta un atto del buyer.
+presentazione dell'offerta resta un atto del buyer. La M11 è completa: **336 test** verdi, CI verde sul
+commit `faca844`, e nessun test dipende più dalla shell di chi lancia la build.
+
+La **M11.5** porta l'intake nella demo pubblica senza costi ricorrenti: un form pubblico (n8n ospitato
+su Render Free, con il database di n8n su PostgreSQL gestito su Neon) riceve uno dei cinque PDF di
+esempio, il workflow lo riconosce dalla sua impronta SHA-256 e riusa l'estrazione canonica registrata
+— nel percorso pubblico nessun modello viene chiamato e nessuna chiave arriva al browser — poi valida
+e chiama lo stesso endpoint del percorso locale; l'esito (bozza creata, oppure elenco dei problemi)
+compare nella pagina finale del form. Un PDF diverso dai cinque viene rifiutato senza chiamare
+l'endpoint. I dati dimostrativi si completano con una richiesta di offerta dedicata all'intake
+(`RFQ-2026-000002`, `SENT`, scadenza `31/12/2030`, creata una volta e mai modificata), e i cinque
+campioni hanno validità `31/12/2030` con una guardia automatica fra impronte e allowlist. Il
+`Dockerfile` n8n e il Blueprint `render.yaml` completano il servizio; il deploy dell'istanza n8n e le
+misure di memoria e di risveglio sul piano gratuito Render restano operazioni da fare nel dashboard
+con i propri account (indicazioni nel `README.md`). In locale il flusso completo del form è stato
+verificato su tutti e cinque i campioni, con replay idempotente e rifiuto dei documenti non
+riconosciuti. Se le misure Render non reggeranno, l'intake resterà dimostrabile in locale, con i
+numeri a motivarlo.
 
 La M10 aggiunge il deployment e la demo: un `Dockerfile` multi-stage con JRE 21 Temurin, utente non root
 e healthcheck; un `docker compose up` che avvia database e applicazione con un comando, mentre
@@ -347,5 +365,6 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M11.5 (intake nella demo pubblica, facoltativo) oppure M12 (ricerca globale, senza
-AI) e poi il frontend React; monitorare la demo e i limiti dei piani gratuiti.**
+**Prossima azione: M12 (ricerca globale, senza AI); in parallelo, se si dispone degli account,
+attivare il servizio n8n su Render/Neon e misurarne memoria e risveglio (passi nel `README.md`). Poi
+il frontend React e l'assistente in sola lettura; monitorare la demo e i limiti dei piani gratuiti.**

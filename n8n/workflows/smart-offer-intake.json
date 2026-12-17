@@ -68,7 +68,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// L'impronta e' lo SHA-256 dei byte del file: identifica il documento, non la chiamata.\n// I byte arrivano in base64 dal nodo 'PDF in base64', che li legge dal file su disco.\nconst crypto = require('crypto');\nconst pdfBase64 = ($json.pdfBase64 || '').toString();\nconst text = ($json.text || '').toString();\nif (pdfBase64.length === 0) {\n  throw new Error('Contenuto del PDF non disponibile: controllare il nodo Leggi PDF dal disco');\n}\nif (text.trim().length === 0) {\n  throw new Error('Il PDF non contiene testo estraibile: nessun dato da interpretare');\n}\nreturn {\n  json: {\n    fileName: $json.fileName || 'documento.pdf',\n    documentHash: crypto.createHash('sha256').update(Buffer.from(pdfBase64, 'base64')).digest('hex'),\n    documentText: text,\n  },\n};"
+        "jsCode": "// L'impronta e' lo SHA-256 dei byte del file: identifica il documento, non la chiamata.\r\n// I byte arrivano in base64 dal nodo 'PDF in base64', che li legge dal file su disco.\r\nconst crypto = require('crypto');\r\nconst pdfBase64 = ($json.pdfBase64 || '').toString();\r\nconst text = ($json.text || '').toString();\r\nif (pdfBase64.length === 0) {\r\n  throw new Error('Contenuto del PDF non disponibile: controllare il nodo Leggi PDF dal disco');\r\n}\r\nif (text.trim().length === 0) {\r\n  throw new Error('Il PDF non contiene testo estraibile: nessun dato da interpretare');\r\n}\r\nreturn {\r\n  json: {\r\n    fileName: $json.fileName || 'documento.pdf',\r\n    documentHash: crypto.createHash('sha256').update(Buffer.from(pdfBase64, 'base64')).digest('hex'),\r\n    documentText: text,\r\n    origin: 'manual',\r\n  },\r\n};\r\n"
       },
       "id": "5b0c0f00-0000-4000-8000-000000000004",
       "name": "Documento e impronta",
@@ -272,7 +272,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Se il modello sbaglia forma il workflow si ferma qui e non chiama l'API di intake.\nconst text = ($json.rawModelOutput || '').trim();\nlet extraction;\ntry {\n  extraction = JSON.parse(text);\n} catch (error) {\n  throw new Error('Il modello non ha restituito JSON valido: ' + text.slice(0, 300));\n}\nif (typeof extraction !== 'object' || extraction === null || Array.isArray(extraction)) {\n  throw new Error('Il modello ha restituito un JSON che non è un oggetto');\n}\nconst problems = [];\nconst ammessi = ['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note', 'lines', 'issues'];\nObject.keys(extraction).forEach((key) => {\n  if (!ammessi.includes(key)) problems.push('campo non previsto: ' + key);\n});\n['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note'].forEach((field) => {\n  const value = extraction[field];\n  if (value !== null && value !== undefined && typeof value !== 'string') problems.push(field + ' deve essere testo o null');\n});\nif (!Array.isArray(extraction.lines)) {\n  problems.push('lines deve essere un elenco');\n} else {\n  extraction.lines.forEach((line, index) => {\n    const path = 'lines[' + index + ']';\n    if (typeof line !== 'object' || line === null || Array.isArray(line)) { problems.push(path + ' deve essere un oggetto'); return; }\n    Object.keys(line).forEach((key) => {\n      if (!['sku', 'unitPrice', 'leadTimeDays', 'note'].includes(key)) problems.push(path + '.' + key + ' non previsto');\n    });\n    ['sku', 'unitPrice', 'note'].forEach((field) => {\n      const value = line[field];\n      if (value !== null && value !== undefined && typeof value !== 'string') problems.push(path + '.' + field + ' deve essere testo o null');\n    });\n    if (line.leadTimeDays !== null && line.leadTimeDays !== undefined && !Number.isInteger(line.leadTimeDays)) {\n      problems.push(path + '.leadTimeDays deve essere un intero o null');\n    }\n  });\n}\nif (!Array.isArray(extraction.issues)) {\n  problems.push('issues deve essere un elenco');\n} else {\n  extraction.issues.forEach((issue, index) => {\n    const path = 'issues[' + index + ']';\n    if (typeof issue !== 'object' || issue === null) { problems.push(path + ' deve essere un oggetto'); return; }\n    if (typeof issue.field !== 'string' || typeof issue.kind !== 'string' || typeof issue.detail !== 'string') {\n      problems.push(path + ' richiede field, kind e detail testuali');\n    }\n  });\n}\nif (problems.length > 0) {\n  throw new Error('Risposta del modello fuori schema: ' + problems.join('; '));\n}\nreturn { json: { extraction, documentHash: $json.documentHash, fileName: $json.fileName } };"
+        "jsCode": "// Se il modello sbaglia forma il workflow si ferma qui e non chiama l'API di intake.\r\n// Lo stesso nodo serve il percorso manuale (modello) e il percorso pubblico (replay).\r\nconst text = ($json.rawModelOutput || '').trim();\r\nlet extraction;\r\ntry {\r\n  extraction = JSON.parse(text);\r\n} catch (error) {\r\n  throw new Error('Il modello non ha restituito JSON valido: ' + text.slice(0, 300));\r\n}\r\nif (typeof extraction !== 'object' || extraction === null || Array.isArray(extraction)) {\r\n  throw new Error('Il modello ha restituito un JSON che non è un oggetto');\r\n}\r\nconst problems = [];\r\nconst ammessi = ['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note', 'lines', 'issues'];\r\nObject.keys(extraction).forEach((key) => {\r\n  if (!ammessi.includes(key)) problems.push('campo non previsto: ' + key);\r\n});\r\n['rfqNumber', 'supplierVatNumber', 'currency', 'validUntil', 'note'].forEach((field) => {\r\n  const value = extraction[field];\r\n  if (value !== null && value !== undefined && typeof value !== 'string') problems.push(field + ' deve essere testo o null');\r\n});\r\nif (!Array.isArray(extraction.lines)) {\r\n  problems.push('lines deve essere un elenco');\r\n} else {\r\n  extraction.lines.forEach((line, index) => {\r\n    const path = 'lines[' + index + ']';\r\n    if (typeof line !== 'object' || line === null || Array.isArray(line)) { problems.push(path + ' deve essere un oggetto'); return; }\r\n    Object.keys(line).forEach((key) => {\r\n      if (!['sku', 'unitPrice', 'leadTimeDays', 'note'].includes(key)) problems.push(path + '.' + key + ' non previsto');\r\n    });\r\n    ['sku', 'unitPrice', 'note'].forEach((field) => {\r\n      const value = line[field];\r\n      if (value !== null && value !== undefined && typeof value !== 'string') problems.push(path + '.' + field + ' deve essere testo o null');\r\n    });\r\n    if (line.leadTimeDays !== null && line.leadTimeDays !== undefined && !Number.isInteger(line.leadTimeDays)) {\r\n      problems.push(path + '.leadTimeDays deve essere un intero o null');\r\n    }\r\n  });\r\n}\r\nif (!Array.isArray(extraction.issues)) {\r\n  problems.push('issues deve essere un elenco');\r\n} else {\r\n  extraction.issues.forEach((issue, index) => {\r\n    const path = 'issues[' + index + ']';\r\n    if (typeof issue !== 'object' || issue === null) { problems.push(path + ' deve essere un oggetto'); return; }\r\n    if (typeof issue.field !== 'string' || typeof issue.kind !== 'string' || typeof issue.detail !== 'string') {\r\n      problems.push(path + ' richiede field, kind e detail testuali');\r\n    }\r\n  });\r\n}\r\nif (problems.length > 0) {\r\n  throw new Error('Risposta del modello fuori schema: ' + problems.join('; '));\r\n}\r\nreturn { json: { extraction, documentHash: $json.documentHash, fileName: $json.fileName, origin: $json.origin || 'manual' } };\r\n"
       },
       "id": "5b0c0f00-0000-4000-8000-000000000015",
       "name": "Valida lo schema dell'estrazione",
@@ -286,7 +286,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Unico traduttore fra lo schema dell'estrazione e il contratto di intake.\n// Regola: se il modello dichiara un problema su un campo (issues[]), quel campo non e'\n// utilizzabile e il suo valore non entra nel corpo: diventa null, cosi' il rifiuto arriva\n// dal contratto stretto con il campo elencato. Un valore dichiarato inaffidabile non si usa.\nconst extraction = $json.extraction;\nconst issues = extraction.issues || [];\nconst inaffidabili = new Set(issues.map((issue) => issue.field));\nconst valore = (field) => (inaffidabili.has(field) || extraction[field] === undefined ? null : extraction[field]);\nconst lines = (extraction.lines || []).map((line, index) => {\n  const campo = (name) => (inaffidabili.has('lines[' + index + '].' + name) ? null : line[name]);\n  const unitPrice = campo('unitPrice');\n  const normalised = {\n    sku: campo('sku') === undefined ? null : campo('sku'),\n    unitPrice: unitPrice === undefined || unitPrice === null ? null : String(unitPrice),\n    leadTimeDays: campo('leadTimeDays') === undefined ? null : campo('leadTimeDays'),\n  };\n  const lineNote = campo('note');\n  if (lineNote) normalised.note = String(lineNote);\n  return normalised;\n});\nconst body = {\n  rfqNumber: valore('rfqNumber'),\n  supplierVatNumber: valore('supplierVatNumber'),\n  currency: valore('currency'),\n  validUntil: valore('validUntil'),\n  lines,\n};\nconst note = valore('note');\nif (note) body.note = String(note);\nreturn {\n  json: {\n    intakeBody: body,\n    modelIssues: issues,\n    documentHash: $json.documentHash,\n    fileName: $json.fileName,\n  },\n};"
+        "jsCode": "// Unico traduttore fra lo schema dell'estrazione e il contratto di intake.\r\n// Regola: se il modello dichiara un problema su un campo (issues[]), quel campo non e'\r\n// utilizzabile e il suo valore non entra nel corpo: diventa null, cosi' il rifiuto arriva\r\n// dal contratto stretto con il campo elencato. Un valore dichiarato inaffidabile non si usa.\r\nconst extraction = $json.extraction;\r\nconst issues = extraction.issues || [];\r\nconst inaffidabili = new Set(issues.map((issue) => issue.field));\r\nconst valore = (field) => (inaffidabili.has(field) || extraction[field] === undefined ? null : extraction[field]);\r\nconst lines = (extraction.lines || []).map((line, index) => {\r\n  const campo = (name) => (inaffidabili.has('lines[' + index + '].' + name) ? null : line[name]);\r\n  const unitPrice = campo('unitPrice');\r\n  const normalised = {\r\n    sku: campo('sku') === undefined ? null : campo('sku'),\r\n    unitPrice: unitPrice === undefined || unitPrice === null ? null : String(unitPrice),\r\n    leadTimeDays: campo('leadTimeDays') === undefined ? null : campo('leadTimeDays'),\r\n  };\r\n  const lineNote = campo('note');\r\n  if (lineNote) normalised.note = String(lineNote);\r\n  return normalised;\r\n});\r\nconst body = {\r\n  rfqNumber: valore('rfqNumber'),\r\n  supplierVatNumber: valore('supplierVatNumber'),\r\n  currency: valore('currency'),\r\n  validUntil: valore('validUntil'),\r\n  lines,\r\n};\r\nconst note = valore('note');\r\nif (note) body.note = String(note);\r\nreturn {\r\n  json: {\r\n    intakeBody: body,\r\n    modelIssues: issues,\r\n    documentHash: $json.documentHash,\r\n    fileName: $json.fileName,\r\n    origin: $json.origin || 'manual',\r\n  },\r\n};\r\n"
       },
       "id": "5b0c0f00-0000-4000-8000-000000000016",
       "name": "Normalizza al contratto di intake",
@@ -323,7 +323,8 @@
               "fullResponse": true,
               "neverError": true
             }
-          }
+          },
+          "timeout": 240000
         }
       },
       "id": "5b0c0f00-0000-4000-8000-000000000017",
@@ -333,12 +334,15 @@
       "position": [
         980,
         40
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 8,
+      "waitBetweenTries": 30000
     },
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Esito leggibile nell'esecuzione: che cosa è stato inviato e che cosa ha risposto SupplierOps.\nconst request = $('Normalizza al contratto di intake').first().json;\nconst response = $json;\nlet payload = response.body !== undefined ? response.body : response.data;\nif (typeof payload === 'string') {\n  try { payload = JSON.parse(payload); } catch (error) { payload = { raw: payload }; }\n}\npayload = payload || {};\nconst status = response.statusCode || response.status || 0;\nconst outcome = status === 201 ? 'CREATED' : (status === 200 ? 'REPLAYED' : 'REJECTED');\nconst result = {\n  outcome,\n  status,\n  fileName: request.fileName,\n  documentHash: request.documentHash,\n  offerId: payload.offerId || null,\n  offerStatus: payload.status || null,\n  problemCode: payload.code || null,\n  problems: payload.errors || [],\n  modelIssues: request.modelIssues,\n  sentBody: request.intakeBody,\n};\nconsole.log('intake_outcome ' + JSON.stringify(result));\nreturn { json: result };"
+        "jsCode": "// Esito leggibile nell'esecuzione: che cosa è stato inviato e che cosa ha risposto SupplierOps.\r\n// Lo stesso nodo serve il percorso manuale e il percorso pubblico del form.\r\nconst request = $('Normalizza al contratto di intake').first().json;\r\nconst response = $json;\r\nlet payload = response.body !== undefined ? response.body : response.data;\r\nif (typeof payload === 'string') {\r\n  try { payload = JSON.parse(payload); } catch (error) { payload = { raw: payload }; }\r\n}\r\npayload = payload || {};\r\nconst status = response.statusCode || response.status || 0;\r\nconst outcome = status === 201 ? 'CREATED' : (status === 200 ? 'REPLAYED' : 'REJECTED');\r\nconst body = request.intakeBody || {};\r\nconst result = {\r\n  outcome,\r\n  status,\r\n  origin: request.origin || 'manual',\r\n  fileName: request.fileName,\r\n  documentHash: request.documentHash,\r\n  offerId: payload.offerId || null,\r\n  offerStatus: payload.status || null,\r\n  source: payload.source || null,\r\n  rfqNumber: payload.rfqNumber || body.rfqNumber || null,\r\n  supplierVatNumber: payload.supplierVatNumber || body.supplierVatNumber || null,\r\n  lineCount: payload.lineCount !== undefined ? payload.lineCount : (Array.isArray(body.lines) ? body.lines.length : null),\r\n  problemCode: payload.code || null,\r\n  problemDetail: payload.detail || null,\r\n  problems: payload.errors || [],\r\n  modelIssues: request.modelIssues,\r\n  sentBody: request.intakeBody,\r\n};\r\nconsole.log('intake_outcome ' + JSON.stringify(result));\r\nreturn { json: result };\r\n"
       },
       "id": "5b0c0f00-0000-4000-8000-000000000018",
       "name": "Esito dell'intake",
@@ -346,6 +350,259 @@
       "typeVersion": 2,
       "position": [
         1180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "formTitle": "Prova l'intake di un'offerta",
+        "formDescription": "<p>Carica uno dei cinque PDF di esempio del progetto: il workflow riconosce il documento e crea una bozza di offerta in SupplierOps, oppure mostra i problemi trovati.</p><p>Usa solo i PDF di esempio (massimo 1 MB). Non caricare documenti reali: la demo è pubblica e usa dati finti.</p><p>Se il servizio è rimasto inattivo, la prima elaborazione può richiedere qualche minuto: è il risveglio della demo, non un errore. Non chiudere la pagina.</p>",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Documento dell'offerta (PDF)",
+              "fieldType": "file",
+              "fieldName": "documento",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "appendAttribution": false,
+          "buttonLabel": "Invia il documento",
+          "path": "intake-offerta"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000020",
+      "webhookId": "5b0c0f00-0000-4000-8000-000000000020",
+      "name": "Form pubblico",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.4,
+      "position": [
+        -1160,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "documento",
+        "destinationKey": "pdfBase64",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000021",
+      "name": "File del form in base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -940,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Ramo pubblico del form: il file caricato viene controllato (PDF, al massimo 1 MB) e\r\n// riconosciuto dalla sua impronta SHA-256. Nessun modello viene chiamato qui.\r\nconst crypto = require('crypto');\r\nconst raw = ($json.pdfBase64 || '').toString();\r\nif (raw.length === 0) {\r\n  return { json: { valid: false, rejectionMessage: 'Il file non è arrivato al servizio: riprova a caricare uno dei cinque PDF di esempio.' } };\r\n}\r\nconst bytes = Buffer.from(raw, 'base64');\r\nconst maxBytes = 1024 * 1024;\r\nif (bytes.length === 0) {\r\n  return { json: { valid: false, rejectionMessage: 'Il file caricato è vuoto: carica uno dei cinque PDF di esempio.' } };\r\n}\r\nif (bytes.length > maxBytes) {\r\n  return { json: { valid: false, rejectionMessage: 'Il file supera il limite di 1 MB. Il form accetta solo i cinque PDF di esempio, che sono molto più piccoli.' } };\r\n}\r\nif (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') {\r\n  return { json: { valid: false, rejectionMessage: 'Il file caricato non è un PDF. Carica uno dei cinque PDF di esempio.' } };\r\n}\r\nconst meta = $json.documento || {};\r\nconst fileName = ($json.fileName || $json.filename || (meta && meta.filename) || 'documento.pdf').toString();\r\nreturn {\r\n  json: {\r\n    valid: true,\r\n    documentHash: crypto.createHash('sha256').update(bytes).digest('hex'),\r\n    fileName,\r\n    fileSize: bytes.length,\r\n  },\r\n};\r\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000022",
+      "name": "Documento ricevuto e impronta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000023-cond",
+              "leftValue": "={{ $json.valid ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000023",
+      "name": "Documento valido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_DIR + '/replay/extractions.json' }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000024",
+      "name": "Leggi replay",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -340,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "replayText",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000025",
+      "name": "Replay come testo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Riconosce il documento nell'allowlist delle estrazioni canoniche registrate.\r\n// Un PDF che non è fra i cinque di esempio non prosegue e non tocca l'endpoint di intake.\r\nconst doc = $('Documento ricevuto e impronta').first().json;\r\nlet replay;\r\ntry {\r\n  replay = JSON.parse(($json.replayText || '').toString());\r\n} catch (error) {\r\n  throw new Error('Allowlist delle estrazioni non leggibile: controllare /files/replay/extractions.json');\r\n}\r\nif (typeof replay !== 'object' || replay === null || Array.isArray(replay)) {\r\n  throw new Error('Allowlist delle estrazioni non valida: atteso un oggetto con le impronte SHA-256');\r\n}\r\nconst extraction = replay[doc.documentHash];\r\nif (!extraction) {\r\n  return {\r\n    json: {\r\n      recognized: false,\r\n      documentHash: doc.documentHash,\r\n      fileName: doc.fileName,\r\n      rejectionMessage: 'Questo PDF non è fra i cinque documenti di esempio: la demo pubblica riconosce solo quelli e non chiama SupplierOps per un documento diverso.',\r\n    },\r\n  };\r\n}\r\nreturn {\r\n  json: {\r\n    recognized: true,\r\n    documentHash: doc.documentHash,\r\n    fileName: doc.fileName,\r\n    origin: 'form',\r\n    rawModelOutput: JSON.stringify(extraction),\r\n  },\r\n};\r\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000026",
+      "name": "Riconosci documento",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000027-cond",
+              "leftValue": "={{ $json.recognized ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000027",
+      "name": "Documento riconosciuto?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        260,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pagina finale per i file rifiutati prima dell'endpoint (vuoto, troppo grande, non PDF,\r\n// oppure non fra i cinque campioni riconosciuti dall'impronta).\r\nconst previous = $json || {};\r\nconst message = previous.rejectionMessage || 'Il documento non è stato accettato.';\r\nconst escapeHtml = (value) => String(value === null || value === undefined ? '' : value)\r\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\r\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\r\nconst html = '<div style=\"font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#1f2937;line-height:1.55\">'\r\n  + '<h1 style=\"font-size:22px;margin:0 0 12px\">Documento non accettato</h1>'\r\n  + '<p style=\"margin:0 0 12px\">' + escapeHtml(message) + '</p>'\r\n  + '<p style=\"margin:0 0 12px\">Il form pubblico accetta solo i cinque PDF di esempio del progetto, fino a 1 MB; nessuna offerta è stata scritta.</p>'\r\n  + '<p style=\"margin:0;color:#6b7280;font-size:14px\">Torna alla pagina del form e carica uno dei cinque documenti di esempio.</p>'\r\n  + '</div>';\r\nreturn { json: Object.assign({}, previous, { formResponseHtml: html }) };\r\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000028",
+      "name": "Pagina: documento non accettato",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -140,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000029-cond",
+              "leftValue": "={{ $json.origin === 'form' ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000029",
+      "name": "Esito dal form?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Pagina finale del form pubblico: mostra l'esito essenziale e rimanda alla Swagger UI\r\n// della demo. Nessuna chiave, nessun header, nessun dettaglio interno.\r\nconst e = $json || {};\r\nconst escapeHtml = (value) => String(value === null || value === undefined ? '' : value)\r\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\r\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\r\nconst wrap = (title, body) => '<div style=\"font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:32px auto;padding:0 16px;color:#1f2937;line-height:1.55\">'\r\n  + '<h1 style=\"font-size:22px;margin:0 0 12px\">' + escapeHtml(title) + '</h1>' + body + '</div>';\r\nconst swagger = '<p style=\"margin:16px 0 0;color:#6b7280;font-size:14px\">Swagger UI della demo: '\r\n  + '<a href=\"https://supplierops-demo.onrender.com/swagger-ui/index.html\" target=\"_blank\" rel=\"noopener\">https://supplierops-demo.onrender.com/swagger-ui/index.html</a>'\r\n  + ' — le credenziali demo sono nel README del progetto.</p>';\r\nlet html;\r\nif (e.outcome === 'CREATED' || e.outcome === 'REPLAYED') {\r\n  const title = e.outcome === 'CREATED' ? 'Bozza di offerta creata' : 'Bozza di offerta già creata';\r\n  const intro = e.outcome === 'CREATED'\r\n    ? 'SupplierOps ha creato una bozza in stato DRAFT a partire dal documento.'\r\n    : 'Questa impronta ha già prodotto una bozza: il caricamento è stato ripetuto senza creare duplicati.';\r\n  html = wrap(title,\r\n    '<p style=\"margin:0 0 12px\">' + escapeHtml(intro) + '</p>'\r\n    + '<ul style=\"margin:0 0 12px;padding-left:20px\">'\r\n    + '<li>Offerta: <code>' + escapeHtml(e.offerId) + '</code> (' + escapeHtml(e.offerStatus) + ')</li>'\r\n    + '<li>Provenienza: ' + escapeHtml(e.source) + '</li>'\r\n    + '<li>Richiesta di offerta: ' + escapeHtml(e.rfqNumber) + '</li>'\r\n    + '<li>Fornitore (partita IVA): ' + escapeHtml(e.supplierVatNumber) + '</li>'\r\n    + '<li>Righe nell\\'offerta: ' + escapeHtml(e.lineCount) + '</li>'\r\n    + '</ul>'\r\n    + '<p style=\"margin:0 0 12px\">La presentazione resta un atto del buyer: la bozza non è presentata, selezionata né approvata da nessuna automazione.</p>'\r\n    + swagger);\r\n} else if (e.status === 422) {\r\n  const problems = Array.isArray(e.problems) ? e.problems : [];\r\n  let list = '';\r\n  if (problems.length > 0) {\r\n    list = '<ul style=\"margin:0 0 12px;padding-left:20px\">';\r\n    problems.forEach((problem) => {\r\n      list += '<li><code>' + escapeHtml(problem.field) + '</code>: ' + escapeHtml(problem.message) + '</li>';\r\n    });\r\n    list += '</ul>';\r\n  } else {\r\n    list = '<p style=\"margin:0 0 12px\">' + escapeHtml(e.problemDetail || 'La richiesta non ha superato la validazione.') + '</p>';\r\n  }\r\n  html = wrap('Documento letto, ma richiesta rifiutata',\r\n    '<p style=\"margin:0 0 12px\">SupplierOps ha rifiutato la richiesta con stato 422 e <strong>non ha scritto nessuna offerta</strong>. Problemi trovati:</p>'\r\n    + list\r\n    + '<p style=\"margin:0 0 12px;color:#6b7280;font-size:14px\">Se hai già caricato un altro campione dello stesso fornitore, l\\'elenco può includere anche «il fornitore ha già un\\'offerta»: è un\\'incoerenza reale e viene segnalata insieme alle altre.</p>'\r\n    + swagger);\r\n} else {\r\n  let explanation = 'Il servizio SupplierOps non ha completato la richiesta (stato ' + (e.status || 'sconosciuto') + ').';\r\n  if (!e.status) {\r\n    explanation = 'Il servizio SupplierOps non ha risposto in tempo: la demo potrebbe essersi risvegliata adesso. Riprova fra qualche minuto.';\r\n  } else if (e.status === 429) {\r\n    explanation = 'Troppe richieste in questo momento: riprova fra un minuto.';\r\n  } else if (e.status === 409) {\r\n    explanation = 'La stessa impronta è già stata usata con un contenuto diverso: nessuna modifica è stata fatta.';\r\n  } else if (e.status === 503) {\r\n    explanation = 'L\\'endpoint di intake non è configurato su questa istanza della demo.';\r\n  } else if (e.status === 401 || e.status === 403) {\r\n    explanation = 'La chiave dell\\'endpoint di intake non è accettata da questa istanza della demo.';\r\n  } else if (e.status >= 500) {\r\n    explanation = 'Il servizio ha avuto un problema temporaneo (stato ' + e.status + '): riprova fra qualche minuto.';\r\n  }\r\n  html = wrap('Prova non completata',\r\n    '<p style=\"margin:0 0 12px\">' + escapeHtml(explanation) + '</p>'\r\n    + (e.problemCode ? '<p style=\"margin:0 0 12px;color:#6b7280;font-size:14px\">Codice: <code>' + escapeHtml(e.problemCode) + '</code></p>' : '')\r\n    + swagger);\r\n}\r\nreturn { json: { formResponseHtml: html } };\r\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000030",
+      "name": "Prepara pagina finale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.formResponseHtml }}"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000031",
+      "webhookId": "5b0c0f00-0000-4000-8000-000000000031",
+      "name": "Fine del form",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.4,
+      "position": [
+        1780,
         40
       ]
     }
@@ -560,6 +817,292 @@
         [
           {
             "node": "Esito dell'intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Form pubblico": {
+      "main": [
+        [
+          {
+            "node": "File del form in base64",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "File del form in base64",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "File del form in base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File del form in base64": {
+      "main": [
+        [
+          {
+            "node": "Documento ricevuto e impronta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento ricevuto e impronta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento ricevuto e impronta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento ricevuto e impronta": {
+      "main": [
+        [
+          {
+            "node": "Documento valido?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento valido?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento valido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento valido?": {
+      "main": [
+        [
+          {
+            "node": "Leggi replay",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leggi replay",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leggi replay",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi replay": {
+      "main": [
+        [
+          {
+            "node": "Replay come testo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Replay come testo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Replay come testo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replay come testo": {
+      "main": [
+        [
+          {
+            "node": "Riconosci documento",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Riconosci documento",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Riconosci documento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Riconosci documento": {
+      "main": [
+        [
+          {
+            "node": "Documento riconosciuto?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento riconosciuto?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Documento riconosciuto?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documento riconosciuto?": {
+      "main": [
+        [
+          {
+            "node": "Valida lo schema dell'estrazione",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Valida lo schema dell'estrazione",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Valida lo schema dell'estrazione",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pagina: documento non accettato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pagina: documento non accettato": {
+      "main": [
+        [
+          {
+            "node": "Fine del form",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fine del form",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fine del form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esito dell'intake": {
+      "main": [
+        [
+          {
+            "node": "Esito dal form?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Esito dal form?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Esito dal form?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esito dal form?": {
+      "main": [
+        [
+          {
+            "node": "Prepara pagina finale",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepara pagina finale",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepara pagina finale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara pagina finale": {
+      "main": [
+        [
+          {
+            "node": "Fine del form",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fine del form",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fine del form",
             "type": "main",
             "index": 0
           }

@@ -43,7 +43,7 @@ Regole di formato:
 - `sku` è il codice articolo così come è stampato. Non tradurlo, non completarlo e non dedurlo dalla
   descrizione: se il documento descrive l'articolo ma non riporta il codice, `sku` è `null` e la
   riga va segnalata in `issues`.
-- Le date sono sempre `YYYY-MM-DD`. `31/01/2027` diventa `2027-01-31`; "fine gennaio" o "30 giorni
+- Le date sono sempre `YYYY-MM-DD`. `31/12/2030` diventa `2030-12-31`; "fine gennaio" o "30 giorni
   dalla data dell'ordine" non sono una data: `null` più una voce in `issues`.
 
 ## Formato della risposta
@@ -57,7 +57,7 @@ commento. La forma esatta è descritta dallo schema JSON che accompagna questo p
   "rfqNumber": "RFQ-2026-000002",
   "supplierVatNumber": "IT11111111111",
   "currency": "EUR",
-  "validUntil": "2027-01-31",
+  "validUntil": "2030-12-31",
   "note": null,
   "lines": [
     { "sku": "DEMO-001", "unitPrice": "1.1000", "leadTimeDays": 10, "note": null }
@@ -80,7 +80,7 @@ resterebbe invisibile a chi deve correggere.
 Esempi di voci corrette:
 
 ```json
-{ "field": "validUntil", "kind": "AMBIGUOUS", "detail": "Il documento riporta due validità: 31/01/2027 in intestazione e 28/02/2027 nelle condizioni di vendita." }
+{ "field": "validUntil", "kind": "AMBIGUOUS", "detail": "Il documento riporta due validità: 31/12/2030 in intestazione e 31/12/2031 nelle condizioni di vendita." }
 { "field": "lines[1].unitPrice", "kind": "MISSING", "detail": "L'articolo DEMO-002 compare nella tabella senza prezzo." }
 { "field": "supplierVatNumber", "kind": "AMBIGUOUS", "detail": "In intestazione compaiono due partite IVA (IT11111111111 e IT22222222222) senza indicazione di quale sia l'emittente." }
 ```

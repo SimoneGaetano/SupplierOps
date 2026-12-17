@@ -123,6 +123,13 @@ public class DemoDataSeeder implements ApplicationRunner {
     private static final String PRODUCT_FOUR_SKU = "DEMO-004";
 
     private static final String DEMO_RFQ_TITLE = "[DEMO] Fornitura officina - dicembre 2026";
+    static final String DEMO_INTAKE_RFQ_TITLE = "[DEMO] Intake da documento - richiesta dedicata";
+    /**
+     * Scadenza fissa della richiesta dedicata all'intake. Da {@code SENT} in poi la scadenza è
+     * immutabile (D23): il seeder non la rinnova, quindi la data è lontana per coprire la vita
+     * della demo. Un database azzerato dopo il 2030 va rigenerato insieme ai campioni.
+     */
+    static final LocalDate DEMO_INTAKE_RFQ_DUE_DATE = LocalDate.of(2030, 12, 31);
     private static final String DEMO_INCIDENT_DESCRIPTION =
             "Consegna parziale: metà delle quantità ordinate non è ancora arrivata.";
 
@@ -193,6 +200,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         DemoUsers users = ensureUsers();
         DemoCatalogue catalogue = ensureCatalogue(users);
         DemoRfq rfq = ensureRfq(users, catalogue);
+        ensureIntakeRfq(users, catalogue);
         DemoOffers offers = ensureOffers(users, rfq, catalogue);
         UUID selectedOfferId = ensureSelection(users, rfq, offers);
         DemoOrder order = ensureOrder(users, selectedOfferId);
@@ -307,6 +315,63 @@ public class DemoDataSeeder implements ApplicationRunner {
         RfqDetailResponse sent = as(buyer, () -> rfqService.send(created.id(), buyer));
         logCreated("rfq_send", sent.number(), sent.id());
         return new DemoRfq(sent.id(), sent.number(), sent.lines(), sent.status());
+    }
+
+    /**
+     * Crea una volta sola la richiesta di offerta dedicata ai cinque campioni dell'intake.
+     *
+     * <p>I campioni citano {@code RFQ-2026-000002} (su database vuoto: la prima richiesta del
+     * seeder prende il progressivo 1, questa il 2), hanno righe {@code DEMO-001}…{@code DEMO-004} e
+     * i tre fornitori invitati, e validità 31/12/2030. La richiesta nasce {@code SENT} con la
+     * scadenza lontana e da lì non si modifica più: la scadenza non si rinnova (D23). Se una
+     * seconda esecuzione la trova in uno stato che non accetta offerte, il seeder si ferma e chiede
+     * di azzerare il database demo invece di mutarla in silenzio.</p>
+     */
+    private void ensureIntakeRfq(DemoUsers users, DemoCatalogue catalogue) {
+        CurrentActor buyer = actor(users.buyer(), UserRole.BUYER);
+        Optional<Rfq> existing = rfqRepository.findFirstByTitleIgnoreCase(DEMO_INTAKE_RFQ_TITLE);
+        if (existing.isPresent()) {
+            Rfq rfq = existing.get();
+            logSkipped("rfq_intake", rfq.getNumber(), rfq.getId());
+            RfqDetailResponse detail = rfqService.get(rfq.getId(), buyer);
+            if (detail.status() == RfqStatus.DRAFT) {
+                detail = as(buyer, () -> rfqService.send(rfq.getId(), buyer));
+                logCreated("rfq_intake_send", detail.number(), detail.id());
+            }
+            if (detail.status() == RfqStatus.CANCELLED) {
+                throw new IllegalStateException("La richiesta dedicata all'intake "
+                        + detail.number() + " è annullata: azzerare il database demo e riavviare"
+                        + " con il seed attivo");
+            }
+            if (detail.dueDate() != null && detail.dueDate().isBefore(today())) {
+                throw new IllegalStateException("La richiesta dedicata all'intake "
+                        + detail.number() + " è scaduta il " + detail.dueDate()
+                        + ": azzerare il database demo e riavviare con il seed attivo");
+            }
+            if (detail.status() != RfqStatus.SENT) {
+                throw new IllegalStateException("La richiesta dedicata all'intake "
+                        + detail.number() + " è in stato " + detail.status()
+                        + ": azzerare il database demo e riavviare con il seed attivo");
+            }
+            return;
+        }
+
+        List<RfqLineRequest> lines = List.of(
+                new RfqLineRequest(catalogue.productOne(), new BigDecimal("100"),
+                        "Viti per assemblaggio"),
+                new RfqLineRequest(catalogue.productTwo(), new BigDecimal("50"), null),
+                new RfqLineRequest(catalogue.productThree(), new BigDecimal("20"), null),
+                new RfqLineRequest(catalogue.productFour(), new BigDecimal("10"), null));
+        CreateRfqRequest request = new CreateRfqRequest(DEMO_INTAKE_RFQ_TITLE,
+                "Richiesta dedicata ai cinque PDF di esempio dell'intake: quattro prodotti e tre"
+                        + " fornitori invitati, scadenza 31/12/2030.",
+                DEMO_INTAKE_RFQ_DUE_DATE, lines,
+                List.of(catalogue.supplierOne(), catalogue.supplierTwo(), catalogue.supplierThree()));
+
+        RfqDetailResponse created = as(buyer, () -> rfqService.create(request, buyer));
+        logCreated("rfq_intake", created.number(), created.id());
+        RfqDetailResponse sent = as(buyer, () -> rfqService.send(created.id(), buyer));
+        logCreated("rfq_intake_send", sent.number(), sent.id());
     }
 
     private DemoOffers ensureOffers(DemoUsers users, DemoRfq rfq, DemoCatalogue catalogue) {

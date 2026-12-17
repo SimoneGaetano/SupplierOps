@@ -76,7 +76,7 @@ public class GenerateSamples {
         page.line(545, 660, 545, 560, 0.5);
 
         page.text(50, 520, 10, "F1", "Tutti i prezzi sono espressi in EUR, IVA esclusa.");
-        page.text(50, 500, 10, "F1", "Validita dell'offerta: 31/01/2027.");
+        page.text(50, 500, 10, "F1", "Validita dell'offerta: 31/12/2030.");
         write(target, page);
     }
 
@@ -122,7 +122,7 @@ public class GenerateSamples {
 
         page.text(50, 430, 10, "F1", "Condizioni: resa franco nostro magazzino, IVA esclusa.");
         page.text(50, 414, 10, "F1", "Tutti i prezzi si intendono in EURO (EUR).");
-        page.text(50, 398, 10, "F1", "L'offerta resta valida fino al 28/02/2027.");
+        page.text(50, 398, 10, "F1", "L'offerta resta valida fino al 31/12/2030.");
         page.text(50, 356, 10, "F1", "Distinti saluti");
         page.text(50, 342, 10, "F2", "Metalli Beta S.p.A.");
         write(target, page);
@@ -166,7 +166,7 @@ public class GenerateSamples {
         page.box(330, 470, 215, 72, 0.8);
         page.text(338, 528, 9, "F2", "CONDIZIONI ECONOMICHE");
         page.text(338, 512, 9, "F3", "Valuta: EUR");
-        page.text(338, 498, 9, "F3", "Validita: 31/03/2027");
+        page.text(338, 498, 9, "F3", "Validita: 31/12/2030");
         page.text(338, 484, 9, "F3", "IVA esclusa");
         page.text(50, 470, 9, "F1", "Pagamento: 30 giorni data fattura.");
         write(target, page);
@@ -209,11 +209,11 @@ public class GenerateSamples {
         page.box(50, 470, 260, 70, 0.8);
         page.text(58, 528, 9, "F2", "CONDIZIONI ECONOMICHE");
         page.text(58, 512, 9, "F1", "Pagamento: 60 giorni data fattura.");
-        page.text(58, 496, 9, "F1", "Validita dell'offerta: 31/01/2027");
+        page.text(58, 496, 9, "F1", "Validita dell'offerta: 31/12/2030");
         page.text(58, 480, 9, "F1", "Resa: franco destino.");
 
         page.text(50, 430, 10, "F2", "Note finali");
-        page.text(50, 414, 10, "F1", "L'offerta si intende valida fino al 28/02/2027.");
+        page.text(50, 414, 10, "F1", "L'offerta si intende valida fino al 31/12/2031.");
         page.text(50, 398, 10, "F1",
                 "Prezzi soggetti a conferma della disponibilita a magazzino.");
         write(target, page);
@@ -253,7 +253,7 @@ public class GenerateSamples {
         }
         page.line(50, y + 8, 545, y + 8, 0.5);
         page.text(50, 540, 10, "F1",
-                "Prezzi in EUR. Validita: 30/04/2027. Consegna franco nostro magazzino.");
+                "Prezzi in EUR. Validita: 31/12/2030. Consegna franco nostro magazzino.");
         write(target, page);
     }
 

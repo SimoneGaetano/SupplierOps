@@ -5,7 +5,7 @@ richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegn
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
 PostgreSQL, migrazioni versionate e test su database reale.
 
-**Stato attuale: M10 — Deployment e demo, con l'estensione M11 — Smart Offer Intake.** L'applicazione espone l'autenticazione JWT
+**Stato attuale: M11.5 — Intake nella demo pubblica** (17/12/2026): l'intake da documento (M11) è provabile anche da un **form pubblico** con il replay delle estrazioni canoniche, senza chiavi nel browser. L'applicazione espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
@@ -54,8 +54,18 @@ documento»).
 
 **Demo online:** <https://supplierops-demo.onrender.com> — Swagger UI:
 <https://supplierops-demo.onrender.com/swagger-ui/index.html>. Gira in un container su Render
-(piano Free, regione Francoforte) con PostgreSQL 18 gestito su Neon (`aws-eu-central-1`). La demo
-locale è la stessa applicazione:
+(piano Free, regione Francoforte) con PostgreSQL 18 gestito su Neon (`aws-eu-central-1`).
+
+**Form pubblico dell'intake:** <https://supplierops-n8n.onrender.com/form/intake-offerta> — è servito
+dal servizio `supplierops-n8n` descritto in `render.yaml` (n8n su Render Free, con il database di n8n
+su un progetto Neon separato). Carica uno dei cinque PDF di esempio (massimo 1 MB): il workflow
+riconosce il documento dalla sua impronta e crea una bozza `DRAFT` in SupplierOps, oppure mostra i
+problemi trovati. Accetta **solo** i cinque PDF di esempio; non caricare documenti reali. Il primo
+accesso dopo un periodo di inattività può richiedere qualche minuto (si risvegliano n8n e
+l'applicazione). Se il servizio n8n non è ancora stato attivato sul tuo account Render, segui
+«Deploy riproducibile» più sotto.
+
+La demo locale è la stessa applicazione:
 
 ```powershell
 Copy-Item .env.example .env      # impostare POSTGRES_PASSWORD e SUPPLIEROPS_JWT_SECRET
@@ -73,10 +83,14 @@ docker compose up --build
 | `VIEWER` | `viewer@demo.supplierops.example` | `Demo-Password-2026!` |
 
 Il seeder crea, con `SUPPLIEROPS_DEMO_SEED=true`: due `PROCUREMENT_MANAGER`, un `BUYER`, un `VIEWER`,
-tre fornitori, quattro prodotti, una richiesta di offerta inviata con due offerte presentate, la
-selezione della vincitrice, un ordine approvato da un PM diverso dal buyer, una consegna parziale
-(`PARTIALLY_RECEIVED`) e un incidente aperto. È idempotente: riavviare l'applicazione non duplica nulla.
-Per un database vuoto impostare `SUPPLIEROPS_DEMO_SEED=false`.
+tre fornitori, quattro prodotti, **due richieste di offerta** — quella inviata con due offerte
+presentate, selezione della vincitrice, ordine approvato da un PM diverso dal buyer, consegna parziale
+(`PARTIALLY_RECEIVED`) e incidente aperto, e la richiesta dedicata all'intake `RFQ-2026-000002`
+(`SENT`, righe `DEMO-001`…`DEMO-004`, tre fornitori invitati, scadenza `31/12/2030`, senza offerte) —
+e i dati collegati alla prima. È idempotente: riavviare l'applicazione non duplica e non modifica
+nulla (la richiesta dedicata non si tocca dopo l'invio). Se la trovasse annullata o scaduta, il seeder
+si ferma e chiede di azzerare il database demo. Per un database vuoto impostare
+`SUPPLIEROPS_DEMO_SEED=false`.
 
 **Cold start:** sul piano gratuito Render spegne il servizio dopo 15 minuti senza traffico; la prima
 richiesta successiva può richiedere da circa un minuto a qualche minuto (misurato **~164 s** dopo ~11 ore
@@ -98,11 +112,35 @@ proxy), attivando `SUPPLIEROPS_TRUST_FORWARDED_FOR=true`; in locale l'opzione re
 # bash: bash scripts/smoke-test.sh <base-url> buyer@demo.supplierops.example 'Demo-Password-2026!'
 ```
 
-**Deploy riproducibile:** la demo è già attiva su Render. Per ricrearla: creare un
+**Deploy riproducibile dell'applicazione:** la demo è già attiva su Render. Per ricrearla: creare un
 progetto Neon con PostgreSQL 18 in `aws-eu-central-1` (Francoforte), applicare `render.yaml` su Render
 e compilare le variabili `sync: false` con la URL JDBC **diretta** di Neon (host senza `-pooler`, con
 `sslmode=require`), `POSTGRES_USER=neondb_owner` e `POSTGRES_PASSWORD`. Il segreto JWT viene generato da
-Render. La connessione diretta serve a Flyway e ai lock di sessione; il pool Hikari è a 3.
+Render. La connessione diretta serve a Flyway e ai lock di sessione; il pool Hikari è a 3. Nella
+stessa Dashboard impostare `SUPPLIEROPS_INTAKE_API_KEY` (valore lungo e casuale: è la chiave che apre
+`POST /api/v1/intake/offers`; senza, l'endpoint resta spento con `503`).
+
+**Deploy riproducibile del form pubblico (n8n):** `render.yaml` descrive anche il servizio
+`supplierops-n8n` (Docker, piano Free, Francoforte, `healthCheckPath: /healthz`, immagine costruita da
+`n8n/Dockerfile`). Serve un secondo database PostgreSQL gestito su Neon (per esempio un progetto
+`SupplierOps-n8n` dedicato, in `aws-eu-central-1`): n8n conserva lì workflow, esecuzioni e utenti,
+perché il filesystem di Render è effimero. Compilare in Render le variabili `sync: false` del servizio
+n8n con host (senza `-pooler`), porta `5432`, nome del database, utente e password di Neon; impostare
+`SUPPLIEROPS_INTAKE_API_KEY` **con lo stesso valore** dell'applicazione. `N8N_ENCRYPTION_KEY` e il
+segreto JWT sono generati da Render. Se Render assegna al servizio un hostname diverso da
+`supplierops-n8n.onrender.com`, aggiornare `N8N_HOST`, `WEBHOOK_URL` ed `N8N_EDITOR_BASE_URL`.
+Dopo il primo deploy pubblicare il workflow: dalla interfaccia n8n (importare
+`n8n/workflows/smart-offer-intake.json` e pubblicare/attivare), oppure dalla Shell di Render:
+
+```powershell
+n8n import:workflow --input=/files/workflows/smart-offer-intake.json
+n8n publish:workflow --id=supplieropsIntak
+# riavviare il servizio n8n perché il workflow pubblicato venga registrato
+```
+
+L'URL del form è `<WEBHOOK_URL>/form/intake-offerta`; con `WEBHOOK_URL=https://supplierops-n8n.onrender.com/`
+diventa <https://supplierops-n8n.onrender.com/form/intake-offerta>. Il formato completo della pagina e
+la verifica con curl sono nella sezione «Intake di offerte da documento».
 
 ## Intake di offerte da documento (estensione facoltativa)
 
@@ -130,7 +168,7 @@ normalmente.
   "rfqNumber": "RFQ-2026-000002",
   "supplierVatNumber": "IT11111111111",
   "currency": "EUR",
-  "validUntil": "2027-01-31",
+  "validUntil": "2030-12-31",
   "lines": [ { "sku": "DEMO-001", "unitPrice": "1.1000", "leadTimeDays": 10 } ]
 }
 ```
@@ -147,69 +185,107 @@ Il corpo non può contenere `status`, `totalAmount`, `subtotal`, `offerId`, `sou
 importi li decide il server. L'offerta nasce **`DRAFT`**: la presentazione resta un atto del buyer
 con `POST /api/v1/offers/{id}/submit`.
 
+### Il form pubblico della demo
+
+Il form pubblico è <https://supplierops-n8n.onrender.com/form/intake-offerta>: si carica uno dei
+cinque PDF di esempio (massimo 1 MB) e l'esito compare nella pagina finale.
+
+| Caricamento | Esito mostrato |
+|---|---|
+| `01-offerta-tabella-semplice.pdf` | bozza creata per Officina Meccanica Alfa (`201` la prima volta, `200` le volte successive con lo stesso `offerId`) |
+| `02-offerta-intestazione.pdf` | bozza creata per Metalli Beta |
+| `03-offerta-due-colonne.pdf` | bozza creata per Forniture Gamma |
+| `04-offerta-dato-ambiguo.pdf` | `422` con `validUntil` fra i problemi (la validità è dichiarata due volte) |
+| `05-offerta-sku-inesistente.pdf` | `422` con `lines[2].sku` (DEMO-005) e la copertura mancante |
+| un PDF diverso | «Documento non accettato»: nessuna chiamata all'endpoint |
+
+Nella demo pubblica il modello **non** viene chiamato: il workflow riconosce il documento dalla sua
+impronta SHA-256 e riusa l'estrazione canonica registrata in `n8n/replay/extractions.json`.
+L'estrazione passa poi per la stessa validazione dello schema, lo stesso normalizzatore e la stessa
+chiamata all'endpoint del percorso locale. La chiave dell'endpoint e le eventuali chiavi del provider
+stanno solo nelle variabili d'ambiente di Render e di n8n: non compaiono nella pagina del form né nel
+workflow esportato. Il form non ha autenticazione e accetta solo i cinque PDF di esempio (fino a 1 MB):
+le bozze create sono al massimo cinque (una per impronta, idempotenza) e tutti i visitatori arrivano
+all'endpoint dallo stesso IP (n8n), quindi il rate limit di 30 chiamate al minuto è condiviso. Dopo 15
+minuti di inattività il piano gratuito spegne n8n e l'applicazione: la prima elaborazione può
+richiedere qualche minuto (i tentativi automatici del workflow coprono l'attesa dell'applicazione).
+
 ### Il workflow n8n
 
 In `n8n/`:
 
 | Percorso | Contenuto |
 |---|---|
-| `workflows/smart-offer-intake.json` | il workflow esportato: nessuna credenziale, nessuna chiave |
+| `workflows/smart-offer-intake.json` | il workflow esportato: nessuna credenziale, nessuna chiave, due ingressi (manuale e form pubblico) |
 | `prompts/extraction.md` | il prompt canonico che riceve il modello |
 | `schema/extraction-result.schema.json` | lo schema JSON della risposta attesa |
-| `samples/*.pdf` | cinque PDF **sintetici** con layout diversi, più il generatore (`GenerateSamples.java`) |
+| `replay/extractions.json` | le cinque estrazioni canoniche registrate, indicizzate per impronta SHA-256: è l'allowlist della demo pubblica |
+| `samples/*.pdf` | cinque PDF **sintetici** con layout diversi e validità 31/12/2030, più il generatore (`GenerateSamples.java`) |
+| `Dockerfile` | immagine n8n della demo pubblica: immagine ufficiale 2.17.7 con `n8n/` copiato in `/files` |
 
-Il flusso: legge il PDF dal disco, ne calcola l'impronta SHA-256 (è la chiave di idempotenza),
-estrae il testo, chiede l'estrazione al modello (**un solo punto** del workflow, con due
-implementazioni intercambiabili — cloud o Ollama — scelte da una variabile), valida lo schema della
-risposta, normalizza i dati nel contratto dell'endpoint e lo chiama. Se il modello restituisce una
-forma sbagliata il workflow si ferma lì e non produce la chiamata. I campi che il modello dichiara
-mancanti o ambigui (`null` più una voce in `issues[]`) vengono inviati come `null`: è il backend a
-rifiutarli con l'elenco dei problemi, e l'esito resta visibile nell'esecuzione.
+Il flusso è uno solo con due punti di ingresso. Dal **form pubblico**: controlla il file (PDF, fino a
+1 MB), calcola l'impronta SHA-256, cerca l'estrazione in `replay/extractions.json`; se non la trova
+risponde «documento non accettato» senza chiamare l'endpoint; se la trova passa per
+`Valida lo schema dell'estrazione`, `Normalizza al contratto di intake` e `Invia a SupplierOps`, gli
+stessi nodi del percorso locale. Dal **ramo manuale** (per la prova in locale con un modello): legge
+il PDF dal disco, ne calcola l'impronta, estrae il testo, chiede l'estrazione al modello (**un solo
+punto** del workflow, con due implementazioni intercambiabili — cloud o Ollama — scelte da una
+variabile), valida lo schema della risposta, normalizza i dati nel contratto dell'endpoint e lo
+chiama. Se il modello restituisce una forma sbagliata il workflow si ferma lì e non produce la
+chiamata. I campi che il modello (o l'estrazione registrata) dichiara mancanti o ambigui (`null` più
+una voce in `issues[]`) vengono inviati come `null`: è il backend a rifiutarli con l'elenco dei
+problemi, e l'esito resta visibile nell'esecuzione.
 
-**Avvio in locale.** Serve un'istanza n8n (per esempio il container ufficiale) con la cartella
-`n8n/` montata e alcune variabili:
+**Avvio in locale.** L'immagine n8n si costruisce da `n8n/Dockerfile` (immagine ufficiale più `n8n/`
+in `/files`) e si avvia con alcune variabili:
 
 ```powershell
-docker run -d --name supplierops-n8n -p 5680:5678 `
-  -v "${PWD}\n8n:/files" `
-  -e N8N_BLOCK_ENV_ACCESS_IN_NODE=false -e NODE_FUNCTION_ALLOW_BUILTIN=crypto `
-  -e N8N_RESTRICT_FILE_ACCESS_TO=/files `
-  -e SUPPLIEROPS_INTAKE_DIR=/files `
-  -e SUPPLIEROPS_INTAKE_PDF=/files/samples/01-offerta-tabella-semplice.pdf `
+docker build -t supplierops-n8n:local -f n8n/Dockerfile n8n
+docker run -d --name supplierops-n8n --memory=512m -p 5680:10000 `
+  -v supplierops-n8n-data:/home/node/.n8n `
   -e SUPPLIEROPS_BASE_URL=http://host.docker.internal:8080 `
   -e SUPPLIEROPS_INTAKE_API_KEY=<la stessa chiave configurata nell'applicazione> `
+  -e WEBHOOK_URL=http://localhost:5680/ -e N8N_HOST=localhost -e N8N_PROTOCOL=http `
+  -e N8N_SECURE_COOKIE=false `
   -e EXTRACTION_PROVIDER=ollama -e EXTRACTION_MODEL=qwen2.5-coder:7b `
   -e OLLAMA_URL=http://host.docker.internal:11434 `
-  n8nio/n8n
+  supplierops-n8n:local
 ```
 
 | Variabile | Uso |
 |---|---|
-| `SUPPLIEROPS_INTAKE_DIR` | la cartella `n8n/` vista da n8n: da lì si leggono prompt e schema |
-| `SUPPLIEROPS_INTAKE_PDF` | il PDF da elaborare |
+| `SUPPLIEROPS_INTAKE_DIR` | la cartella `n8n/` vista da n8n (`/files`, già impostata nell'immagine): da lì si leggono prompt, schema e replay |
+| `SUPPLIEROPS_INTAKE_PDF` | il PDF da elaborare nel percorso manuale |
 | `SUPPLIEROPS_BASE_URL` | l'applicazione SupplierOps (per esempio `http://localhost:8080`) |
 | `SUPPLIEROPS_INTAKE_API_KEY` | la chiave dell'endpoint, la stessa configurata nell'applicazione |
 | `EXTRACTION_PROVIDER` | `cloud` (default) oppure `ollama` |
 | `EXTRACTION_MODEL` | il nome del modello, di un provider che segua le istruzioni |
 | `EXTRACTION_CLOUD_URL`, `EXTRACTION_CLOUD_API_KEY` | endpoint e chiave del provider cloud, usati solo con `cloud` |
 | `OLLAMA_URL` | endpoint di Ollama, usato solo con `ollama` (default `http://localhost:11434`) |
-| `N8N_RESTRICT_FILE_ACCESS_TO=/files`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` | servono al workflow per leggere i file, calcolare l'hash e usare le variabili |
+| `N8N_PORT` | porta di ascolto di n8n: `10000` nell'immagine (quella attesa da Render); in locale `-p 5680:10000` |
+| `WEBHOOK_URL`, `N8N_HOST`, `N8N_PROTOCOL` | indirizzo pubblico con cui n8n costruisce l'URL del form (`/form/intake-offerta`) |
+| `N8N_RESTRICT_FILE_ACCESS_TO=/files`, `NODE_FUNCTION_ALLOW_BUILTIN=crypto`, `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` | già impostate nell'immagine: servono al workflow per leggere i file, calcolare l'hash e usare le variabili |
 
-Poi si importa il workflow e lo si esegue (dalla UI con «Execute workflow», oppure da riga di
-comando):
+La stessa `SUPPLIEROPS_INTAKE_API_KEY` va impostata nell'applicazione (in `.env`, usato da Compose e
+da `mvnw spring-boot:run`, oppure come variabile d'ambiente); senza, l'endpoint resta spento con `503`.
+
+Poi si importa e si pubblica il workflow e si riavvia n8n (dalla Shell di Render o in locale):
 
 ```powershell
 docker exec supplierops-n8n n8n import:workflow --input=/files/workflows/smart-offer-intake.json
-docker exec -e N8N_RUNNERS_ENABLED=false -e N8N_RUNNERS_BROKER_PORT=5699 `
-  -e N8N_RESTRICT_FILE_ACCESS_TO=/files -e NODE_FUNCTION_ALLOW_BUILTIN=crypto `
-  -e SUPPLIEROPS_INTAKE_PDF=/files/samples/01-offerta-tabella-semplice.pdf `
+docker exec supplierops-n8n n8n publish:workflow --id=supplieropsIntak
+docker restart supplierops-n8n
+# form locale: http://localhost:5680/form/intake-offerta
+# percorso manuale con il modello (il PDF si legge da /files):
+docker exec -e SUPPLIEROPS_INTAKE_PDF=/files/samples/01-offerta-tabella-semplice.pdf `
   supplierops-n8n n8n execute --id=supplieropsIntak
 ```
 
-**Richiesta di prova.** I campioni citano `RFQ-2026-000002`: con il seed dimostrativo attivo, la
-prima richiesta creata dopo il seed prende quel numero. Basta crearla come buyer
-(`POST /api/v1/rfqs` con i prodotti `DEMO-001`…`DEMO-004` e i tre fornitori) e inviarla
-(`POST /api/v1/rfqs/{id}/send`).
+**Richiesta di prova.** I campioni citano `RFQ-2026-000002`: con il seed dimostrativo attivo il seeder
+crea la richiesta dedicata (`SENT`, righe `DEMO-001`…`DEMO-004`, tre fornitori invitati, scadenza
+`31/12/2030`) e non la modifica più. Su un database che conteneva già i dati della M11 il seeder la
+aggiunge al primo avvio successivo; se la trovasse annullata o scaduta si fermerebbe chiedendo di
+azzerare il database demo.
 
 | Campione | Esito atteso |
 |---|---|
@@ -533,7 +609,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**336 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**346 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
 il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
@@ -557,8 +633,16 @@ ordine devono produrre un solo esito positivo; l'esito è verificato sul databas
 senza `Thread.sleep`. Il rate limit è provato con dieci tentativi e l'undicesimo `429` senza attendere
 cinque minuti; la pulizia dei refresh token è provata chiamando direttamente il metodo del service
 con token costruiti. Il **seeder dimostrativo** è provato su PostgreSQL 18 reale con il seed attivo:
-conta le entità, verifica gli stati (RFQ `AWARDED`, offerta `SELECTED`, ordine `APPROVED`, adempimento
-`PARTIALLY_RECEIVED`, incidente `OPEN`) e lo esegue altre due volte per dimostrare l'idempotenza. Il
+conta le entità (due richieste di offerta: quella aggiudicata e la dedicata all'intake, `SENT`, con
+scadenza `31/12/2030` e righe `DEMO-001`…`DEMO-004`), verifica gli stati (RFQ `AWARDED`, offerta
+`SELECTED`, ordine `APPROVED`, adempimento `PARTIALLY_RECEIVED`, incidente `OPEN`) e lo esegue altre
+due volte per dimostrare l'idempotenza e l'immutabilità della richiesta dedicata; una classe separata
+verifica che una richiesta dedicata annullata o scaduta faccia fermare il seeder con un messaggio
+esplicito. Le guardie dell'intake pubblico verificano che le impronte SHA-256 dei cinque PDF in
+`n8n/samples/` coincidano con le chiavi di `n8n/replay/extractions.json`, che il workflow abbia due
+ingressi ma un solo validatore, un solo normalizzatore e una sola chiamata all'endpoint, che il ramo
+pubblico non raggiunga alcun nodo modello e che l'esportazione non contenga credenziali né estrazioni
+registrate. Il
 **resolver dell'IP** del rate limit è coperto da unit test: header assente, valore falsificato dal
 client, un proxy e due proxy. L'**intake** è coperto da test propri: autenticazione con la chiave e
 non con un token (401, 403, 400, 415), validazione stretta con più problemi elencati insieme e
@@ -602,10 +686,12 @@ src/main/resources
   db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
   db/migration/V9__offer_intake.sql  provenienza dell'offerta e chiave di idempotenza dell'intake
 src/test/java/com/supplierops         unit test e test API/Testcontainers
-n8n/workflows/smart-offer-intake.json  workflow n8n esportato (senza credenziali)
+n8n/workflows/smart-offer-intake.json  workflow n8n esportato (due ingressi, senza credenziali)
 n8n/prompts/extraction.md           prompt canonico dell'estrazione
 n8n/schema/extraction-result.schema.json schema JSON della risposta del modello
+n8n/replay/extractions.json         estrazioni canoniche registrate (allowlist per impronta SHA-256)
 n8n/samples/                        cinque PDF sintetici con layout diversi e il generatore
+n8n/Dockerfile                      immagine n8n della demo pubblica (n8n/ in /files)
 Dockerfile                          immagine multi-stage (JRE 21 Temurin, non root, healthcheck)
 .dockerignore                       contesto di build senza segreti, docs e target
 compose.yaml                        PostgreSQL 18 + applicazione + volume + healthcheck
@@ -630,10 +716,18 @@ codice e disponibile su `/v3/api-docs`.
   falsificare l'header: per questo l'opzione è spenta di default.
 - **Cold start della demo.** Sul piano gratuito Render spegne il servizio dopo 15 minuti senza
   traffico e la prima richiesta può richiedere circa un minuto. Non è un guasto.
-- **Demo e database free.** La demo pubblica non è ancora attiva: il repository contiene il Blueprint
-  e i comandi, ma il primo deploy richiede account Render e Neon. Il database free ha limiti di spazio,
-  connessioni e ore di calcolo; i dati sono finti e il database è usa-e-getta. Le credenziali demo sono
-  pubbliche per scelta: non proteggono dati reali e chiunque può modificare i dati della demo.
+- **Form pubblico dell'intake.** Accetta solo i cinque PDF di esempio, fino a 1 MB, senza
+  autenticazione; può creare al massimo cinque bozze (una per impronta, per idempotenza) e non
+  modifica i dati della demo oltre a quelle. Tutti i visitatori arrivano all'endpoint dallo stesso IP
+  (l'istanza n8n), quindi il limite di 30 chiamate al minuto è condiviso. Dopo 15 minuti di
+  inattività possono servire **due risvegli** in serie (n8n e applicazione): la prima elaborazione
+  può richiedere qualche minuto; il form lo dichiara e il workflow riprova la chiamata all'applicazione.
+  Il file caricato viene letto solo per calcolare l'impronta SHA-256 e accettato se è fra i cinque
+  campioni; nessun documento arbitrario raggiunge SupplierOps.
+- **Demo e database free.** La demo pubblica è attiva su Render con il database PostgreSQL gestito su
+  Neon; il database free ha limiti di spazio, connessioni e ore di calcolo. I dati sono finti e il
+  database è usa-e-getta. Le credenziali demo sono pubbliche per scelta: non proteggono dati reali e
+  chiunque può modificare i dati della demo.
 - **Immagine e primo build.** L'immagine è di circa 706 MB e il primo build scarica Maven e le
   dipendenze; su Render la cache Maven non esiste al primo deploy, quindi la prima build è più lenta.
 - **Pulizia dei refresh token.** Il job giornaliero elimina i token scaduti o revocati da più di 30

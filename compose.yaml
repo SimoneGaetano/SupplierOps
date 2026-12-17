@@ -70,6 +70,9 @@ services:
       # La demo locale nasce con i dati dimostrativi: mettere false per un database vuoto.
       SUPPLIEROPS_DEMO_SEED: ${SUPPLIEROPS_DEMO_SEED:-true}
       SUPPLIEROPS_DEMO_PASSWORD: ${SUPPLIEROPS_DEMO_PASSWORD:-}
+      # Chiave dell'endpoint di intake: vuota di default (endpoint spento, 503); per
+      # provare il workflow n8n in locale impostarla in .env con lo stesso valore del container n8n.
+      SUPPLIEROPS_INTAKE_API_KEY: ${SUPPLIEROPS_INTAKE_API_KEY:-}
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-1}
       # In locale non c'è un proxy: l'IP del socket è affidabile.

@@ -1,0 +1,77 @@
+{
+  "f0122faa28b6ac1db1579dfad129b0322e0261d113db65e907f3f02cc0b45ce8": {
+    "rfqNumber": "RFQ-2026-000002",
+    "supplierVatNumber": "IT11111111111",
+    "currency": "EUR",
+    "validUntil": "2030-12-31",
+    "note": null,
+    "lines": [
+      { "sku": "DEMO-001", "unitPrice": "1.1000", "leadTimeDays": 10, "note": null },
+      { "sku": "DEMO-002", "unitPrice": "8.0000", "leadTimeDays": 7, "note": null },
+      { "sku": "DEMO-003", "unitPrice": "3.5000", "leadTimeDays": 12, "note": null },
+      { "sku": "DEMO-004", "unitPrice": "14.0000", "leadTimeDays": 5, "note": null }
+    ],
+    "issues": []
+  },
+  "eec5934757936be5c05b2c8644526824f50efc6e675417bc8930406c90463b16": {
+    "rfqNumber": "RFQ-2026-000002",
+    "supplierVatNumber": "IT22222222222",
+    "currency": "EUR",
+    "validUntil": "2030-12-31",
+    "note": null,
+    "lines": [
+      { "sku": "DEMO-001", "unitPrice": "1.1500", "leadTimeDays": 10, "note": null },
+      { "sku": "DEMO-002", "unitPrice": "8.2000", "leadTimeDays": 8, "note": null },
+      { "sku": "DEMO-003", "unitPrice": "3.6000", "leadTimeDays": 12, "note": null },
+      { "sku": "DEMO-004", "unitPrice": "14.3000", "leadTimeDays": 4, "note": null }
+    ],
+    "issues": []
+  },
+  "2943437a70d8a70ec5bfcfade96df5c61f98d9aad869b760a6444617c64d856b": {
+    "rfqNumber": "RFQ-2026-000002",
+    "supplierVatNumber": "IT33333333333",
+    "currency": "EUR",
+    "validUntil": "2030-12-31",
+    "note": null,
+    "lines": [
+      { "sku": "DEMO-001", "unitPrice": "1.2500", "leadTimeDays": 9, "note": null },
+      { "sku": "DEMO-002", "unitPrice": "8.4000", "leadTimeDays": 6, "note": null },
+      { "sku": "DEMO-003", "unitPrice": "3.9000", "leadTimeDays": 14, "note": null },
+      { "sku": "DEMO-004", "unitPrice": "14.8000", "leadTimeDays": 3, "note": null }
+    ],
+    "issues": []
+  },
+  "570c044505c2bafc6358c9569125ff66a38ca7ee38ed42d9d1b6661f93a3fe38": {
+    "rfqNumber": "RFQ-2026-000002",
+    "supplierVatNumber": "IT11111111111",
+    "currency": "EUR",
+    "validUntil": null,
+    "note": null,
+    "lines": [
+      { "sku": "DEMO-001", "unitPrice": "1.2200", "leadTimeDays": 9, "note": null },
+      { "sku": "DEMO-002", "unitPrice": "8.0500", "leadTimeDays": 9, "note": null },
+      { "sku": "DEMO-003", "unitPrice": "3.4500", "leadTimeDays": 9, "note": null },
+      { "sku": "DEMO-004", "unitPrice": "14.1000", "leadTimeDays": 9, "note": null }
+    ],
+    "issues": [
+      {
+        "field": "validUntil",
+        "kind": "AMBIGUOUS",
+        "detail": "Il documento riporta due validità: 31/12/2030 nelle condizioni economiche e 31/12/2031 nelle note finali."
+      }
+    ]
+  },
+  "1251ecab5406c761bff58ae180ec444f527720692ca579f0dbd649fd28b716f0": {
+    "rfqNumber": "RFQ-2026-000002",
+    "supplierVatNumber": "IT22222222222",
+    "currency": "EUR",
+    "validUntil": "2030-12-31",
+    "note": null,
+    "lines": [
+      { "sku": "DEMO-001", "unitPrice": "1.2000", "leadTimeDays": 9, "note": null },
+      { "sku": "DEMO-002", "unitPrice": "8.1000", "leadTimeDays": 7, "note": null },
+      { "sku": "DEMO-005", "unitPrice": "4.5000", "leadTimeDays": 11, "note": null }
+    ],
+    "issues": []
+  }
+}
