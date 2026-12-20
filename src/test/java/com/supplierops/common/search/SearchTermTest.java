@@ -37,4 +37,15 @@ class SearchTermTest {
         assertThat(SearchTerm.like("!")).isEqualTo("%!!%");
         assertThat(SearchTerm.like("a!b%c_d")).isEqualTo("%a!!b!%c!_d%");
     }
+
+    @Test
+    void prefixKeepsTheEscapingAndOnlyTheTrailingWildcard() {
+        assertThat(SearchTerm.prefix(null)).isNull();
+        assertThat(SearchTerm.prefix("")).isNull();
+        assertThat(SearchTerm.prefix("   ")).isNull();
+        assertThat(SearchTerm.prefix("  Ronchi ")).isEqualTo("ronchi%");
+        assertThat(SearchTerm.prefix("RFQ-2026")).isEqualTo("rfq-2026%");
+        assertThat(SearchTerm.prefix("50%")).isEqualTo("50!%%");
+        assertThat(SearchTerm.prefix("a_b!")).isEqualTo("a!_b!!%");
+    }
 }

@@ -98,7 +98,8 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
                 Arguments.of("POST", "/api/v1/incidents/" + ID + "/resolve", "{}"),
                 Arguments.of("POST", "/api/v1/incidents/" + ID + "/reject", "{}"),
                 Arguments.of("GET", "/api/v1/reports/suppliers", null),
-                Arguments.of("GET", "/api/v1/reports/suppliers/" + ID, null));
+                Arguments.of("GET", "/api/v1/reports/suppliers/" + ID, null),
+                Arguments.of("GET", "/api/v1/search?q=ronchi", null));
     }
 
     @ParameterizedTest(name = "{0} {1} senza token")

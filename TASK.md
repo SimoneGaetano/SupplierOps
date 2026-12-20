@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.5  
+**Versione:** 2.6  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -270,10 +270,11 @@ Ogni milestone viene pianificata quando è il momento di realizzarla, sulla base
 - **M9 — Consolidamento backend:** test sui flussi end-to-end/integration, sicurezza, gestione errori, OpenAPI, README, refactoring motivato e verifica di completezza.
 - **M10 — Deployment e demo:** configurazione ambiente, database gestito, deployment, smoke test, dati dimostrativi e documentazione della demo. Docker Compose resta la demo locale riproducibile.
 - **M11 — Smart Offer Intake (n8n + AI/OCR, opzionale):** soltanto dopo M10 e con il core stabile, testato e deployabile. Il backend di intake è testabile senza modello; il workflow n8n è orchestrazione, esportato nel repository. Non blocca il completamento del progetto.
-- **M11.5 — Intake nella demo pubblica (facoltativo):** rendere il processo provabile dalla demo pubblica senza costi ricorrenti. Si valuta n8n ospitato su un servizio gratuito misurando persistenza, risorse, cold start e limiti; l'attivazione pubblica non passa da strumenti che richiedono permessi di scrittura sul repository; chiavi AI e chiave d'intake non arrivano mai al browser; l'architettura non si piega a un piano gratuito (se nessuna opzione gratuita regge, l'intake resta dimostrabile in locale).
-- **M12 — Ricerca globale (facoltativa, senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
-- **Frontend React/TypeScript:** estensione successiva separata, dopo il backend verificato; include la ricerca e prepara il terreno all'assistente.
-- **Assistente in sola lettura (facoltativo, dopo il frontend):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10).
+- **M11.5 — Intake nella demo pubblica (facoltativo):** rendere il processo provabile dalla demo pubblica senza costi ricorrenti. Si valuta n8n ospitato su un servizio gratuito misurando persistenza, risorse, cold start e limiti; l'attivazione pubblica non passa da strumenti che richiedono permessi di scrittura sul repository; chiavi AI e chiave d'intake non arrivano mai al browser; l'architettura non si piega a un piano gratuito (se nessuna opzione gratuita regge, l'intake resta dimostrabile in locale). **Conclusa il 19/12/2026 con il ripiego: l'intake resta dimostrabile in locale** (un piano gratuito da 512 MB non regge n8n in modo stabile).
+- **M12 — Ricerca globale (senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
+- **M12.5 — Rifiniture backend:** piccoli debiti chiusi in blocco prima della UI, senza funzionalità nuove: regole dell'amministratore (niente auto-disattivazione né disattivazione dell'ultimo admin attivo), filtro di ricerca sull'elenco utenti, codici d'errore dedicati (conflitto di versione dell'offerta, vincolo di unicità fra ordine e offerta), generalizzazione del formato dei numeri leggibili, normalizzazione dello SKU.
+- **M13 — Frontend React/TypeScript/Tailwind:** estensione successiva separata, dopo il backend verificato; include la ricerca "mentre scrivi", CORS/CSRF definitivi e il fuso delle date di business; prepara il terreno all'assistente.
+- **Assistente in sola lettura (facoltativo, dopo M13):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10). Il disegno — confini, formato delle fonti, domande d'oro e casi di rifiuto — si fissa subito dopo M12.
 - **Gestione documentale:** estensione successiva separata, soltanto se emerge un bisogno concreto.
 
 ### Criteri di uscita di M0
@@ -312,16 +313,30 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M11 — Smart Offer Intake** (chiusa, verificata e pubblicata: commit `faca844`,
-CI verde); la **M11.5** (intake nella demo pubblica) si è conclusa con il ripiego **«l'intake resta
-dimostrabile in locale»**: il piano gratuito Render Free (512 MB) non regge n8n in modo stabile:
-applicazione Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M12 eseguita** (ricerca globale, senza AI: un endpoint `GET /api/v1/search` a
+cinque sezioni, `ILIKE` con escaping, visibilità invariata, nessuna migrazione; **359 test** verdi in
+locale, CI da verificare al primo push). Prima: M11 chiusa e pubblicata (commit `faca844`, CI verde) e
+M11.5 conclusa il 19/12/2026 con il ripiego **«l'intake resta dimostrabile in locale»** perché il
+piano gratuito Render Free da 512 MB non regge n8n in modo stabile (commit del ripiego `f998bf4`, CI
+verde). L'applicazione è Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V9, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
-KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
-Swagger UI attivi di default con interruttore, rate limit del login e pulizia periodica dei refresh
-token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e di concorrenza) è
-verde con **346 test**.
+KPI per fornitore, ricerca globale, errori uniformi in Problem Details, health/info pubblici senza
+dettagli, OpenAPI e Swagger UI attivi di default con interruttore, rate limit del login e pulizia
+periodica dei refresh token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e
+di concorrenza) è verde con **359 test**.
+
+La **M12** aggiunge la **ricerca globale** richiesta dalla roadmap: un unico endpoint
+`GET /api/v1/search?q=…[&types=…]` che cerca insieme fornitori (nome, P.IVA), prodotti (SKU, nome),
+richieste di offerta (numero, titolo), ordini (numero, nome del fornitore) e incidenti (descrizione,
+nota di risoluzione) e restituisce cinque sezioni, ognuna con al massimo 5 voci e il conteggio
+completo di ciò che l'utente può leggere. Il termine deve avere fra 2 e 100 caratteri dopo il trim;
+`%`, `_` e `!` restano testo letterale (`ILIKE` con escaping come le liste); l'ordine è deterministico
+(prima chi inizia con il termine, poi chi lo contiene, poi etichetta o numero). La visibilità è quella
+di sempre — un `BUYER` vede solo i propri documenti e il `total` non conta quelli altrui — senza nuovi
+permessi; ogni sezione costa una query e un conteggio, senza query per riga. Nessuna migrazione
+(`V9` resta l'ultima), nessuna dipendenza nuova, nessuna AI. La risposta ha sempre le cinque sezioni
+(quelle escluse da `types` arrivano vuote) e un esempio è in Swagger UI e nel `README.md`.
 
 La M11 aggiunge l'**intake da documento** (estensione facoltativa: il core funziona senza): un endpoint
 dedicato `POST /api/v1/intake/offers` che riceve i dati estratti da un documento commerciale e crea una
@@ -343,7 +358,7 @@ esecuzioni e la riduzione dei limiti; la dashboard non espone una serie di memor
 La conclusione scritta è quindi **«l'intake resta dimostrabile in locale»**, senza piegare
 l'architettura (nessuna estrazione in Spring): `render.yaml` non contiene più il servizio n8n e la
 demo pubblica non espone il form. La demo dell'app su Render e il database Neon dell'app restano
-attivi; il servizio Render n8n e il progetto Neon dedicato a n8n vanno dismessi. Valutate e scartate
+attivi; il servizio Render n8n e il progetto Neon dedicato a n8n sono stati dismessi il 20/12/2026. Valutate e scartate
 le alternative: VM always-free (Oracle/Google richiedono carta e verifica; GCP addebita l'IPv4
 esterno), n8n Cloud (a pagamento e richiede modifiche al workflow), altri PaaS gratuiti (stessi
 limiti). Restano nel repository il `Dockerfile` n8n, il workflow a due ingressi, l'allowlist
@@ -369,6 +384,8 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M12 (ricerca globale, senza AI), poi il frontend React e l'assistente in sola
-lettura; monitorare la demo e i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta
-dimostrabile in locale con i comandi del `README.md`.**
+**Prossima azione: M12.5 (rifiniture backend: regole dell'amministratore, filtro `q` sull'elenco
+utenti, codici d'errore dedicati, numeri leggibili generalizzati, normalizzazione SKU), poi il
+frontend React (M13) e l'assistente in sola lettura (disegno da fissare subito); monitorare la demo e
+i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta dimostrabile in locale con i
+comandi del `README.md`.**

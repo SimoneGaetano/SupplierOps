@@ -596,7 +596,61 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `GET /api/v1/reports/suppliers/{id}` | tutti i ruoli autenticati | le quattro metriche più i conteggi che le compongono (ordini approvati, completati, con consegna, righe, incidenti per tipo, incidenti aperti); fornitore inesistente → `404`. Il modulo è in sola lettura: nessun `POST`, `PUT`, `PATCH` o `DELETE` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 | `POST /api/v1/intake/offers` | chiave `X-Intake-Key` | crea una **bozza** dai dati estratti da un documento: `201` con la bozza, `200` se la stessa chiave ripropone lo stesso contenuto, `409 idempotency_key_reused` se il contenuto è diverso, `422 intake_validation_failed` con tutti i problemi elencati e nessuna scrittura, `429` con `Retry-After`. Rate limit proprio (30 al minuto per IP). Vedi «Intake di offerte da documento» |
+| `GET /api/v1/search` | tutti i ruoli autenticati | ricerca globale a cinque sezioni: `q` obbligatoria (2–100 caratteri dopo il trim), `types` facoltativo; al massimo 5 voci per sezione più `total`; l'ambito di RFQ, ordini e incidenti non cambia; vedi «Ricerca globale» |
 | `GET /v3/api-docs`, `GET /swagger-ui/index.html` | pubblico | descrizione OpenAPI e interfaccia Swagger; schema `bearer` globale. Con `SPRINGDOC_ENABLED=false` entrambe rispondono `404` |
+
+## Ricerca globale
+
+Una barra di ricerca unica cerca insieme fornitori, prodotti, richieste di offerta, ordini e
+incidenti, senza intelligenza artificiale e senza permessi nuovi: un risultato compare solo se
+l'utente potrebbe già aprirlo con l'endpoint di lettura della sua area.
+
+`GET /api/v1/search?q=<testo>[&types=<sezioni>]`
+
+| Parametro | Obbligatorio | Significato |
+|---|---|---|
+| `q` | sì | Testo cercato: dopo gli spazi esterni deve avere fra 2 e 100 caratteri; `%`, `_` e `!` sono trattati come testo letterale |
+| `types` | no | Sezioni da cercare, separate da virgola (`suppliers,products,rfqs,orders,incidents`) oppure ripetute; assente o vuoto = tutte. Un nome sconosciuto risponde `400` |
+
+La risposta ha sempre cinque sezioni — `suppliers`, `products`, `rfqs`, `orders`, `incidents` — ognuna
+con `items` (al massimo **5** voci) e `total` (quanti risultati l'utente può leggere in tutto). Le
+sezioni non richieste con `types` arrivano vuote (`items: []`, `total: 0`), così la forma non cambia
+mai. Ogni voce ha `id`, `kind`, `label`, `detail`, `status`: per i fornitori `label` è il nome e
+`detail` la P.IVA; per i prodotti nome e SKU; per le RFQ numero e titolo; per gli ordini numero e
+nome del fornitore; per gli incidenti descrizione e nota di risoluzione (assente finché aperti).
+L'ordine mette prima chi **inizia** con il termine, poi chi lo contiene, poi in ordine alfabetico o
+per numero.
+
+Campi cercati: fornitori (nome, P.IVA), prodotti (SKU, nome), RFQ (numero, titolo), ordini (numero,
+nome del fornitore), incidenti (descrizione, nota di risoluzione). Utenti e offerte non sono inclusi.
+RFQ, ordini e incidenti rispettano l'ambito abituale: un `BUYER` vede solo i propri documenti e
+nemmeno il `total` li conta.
+
+```powershell
+Invoke-RestMethod 'http://localhost:8080/api/v1/search?q=officina' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+
+# solo le richieste di offerta
+Invoke-RestMethod 'http://localhost:8080/api/v1/search?q=officina&types=rfqs' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+```
+
+```json
+{
+  "query": "officina",
+  "suppliers": {"items": [{"id": "…", "kind": "SUPPLIER", "label": "Officina Meccanica Alfa S.r.l.", "detail": "IT11111111111", "status": "ACTIVE"}], "total": 1},
+  "products": {"items": [{"id": "…", "kind": "PRODUCT", "label": "Guanti da officina", "detail": "DEMO-003", "status": "ACTIVE"}], "total": 1},
+  "rfqs": {"items": [{"id": "…", "kind": "RFQ", "label": "RFQ-2026-000001", "detail": "[DEMO] Fornitura officina - dicembre 2026", "status": "AWARDED"}], "total": 1},
+  "orders": {"items": [{"id": "…", "kind": "ORDER", "label": "PO-2026-000001", "detail": "Officina Meccanica Alfa S.r.l.", "status": "APPROVED"}], "total": 1},
+  "incidents": {"items": [], "total": 0}
+}
+```
+
+Limiti: la ricerca è testuale semplice (`ILIKE`, nessun full-text né rilevanza) e non ignora gli
+accenti (`ronchi` non trova «Rònchi»); non è paginata (massimo 5 voci per sezione, il `total` dice
+quanto resta); non cerca utenti né offerte. `q` mancante, vuota, di soli spazi, più corta di 2 o più
+lunga di 100 caratteri risponde `400 validation_failed` con il formato Problem Details degli altri
+errori.
 
 ## Test
 
@@ -604,7 +658,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**346 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**359 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
 il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
@@ -644,7 +698,11 @@ non con un token (401, 403, 400, 415), validazione stretta con più problemi ele
 nessuna scrittura verificata sul database, campi che deciderebbero stato o importi rifiutati,
 idempotenza (stessa chiave e stesso corpo → `200` con la stessa offerta; contenuto diverso → `409`;
 due chiamate simultanee → una sola offerta), bozza che il buyer presenta e ritrova nel confronto,
-rate limit dell'endpoint indipendente da quello del login. Il **workflow n8n** non è un requisito:
+rate limit dell'endpoint indipendente da quello del login. La **ricerca globale** è coperta da
+`SearchApiTest`: cinque sezioni con al massimo cinque voci, ordinamento stabile prefisso → contiene,
+jolly letterali, `types`, incidenti per descrizione e nota di risoluzione, ambito di due buyer
+(anche nel `total`), validazione di `q` e `types`, numero di query misurato con le statistiche
+Hibernate (10 con tutte le sezioni, 2 con `types=rfqs`, 4 con due sezioni). Il **workflow n8n** non è un requisito:
 non entra in CI e la suite non lo esegue. I test che ragionano sulle scadenze usano la data **UTC**
 dell'applicazione, non quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una.
 La build dà lo stesso esito su ogni macchina: i valori che decidono l'esito dei test sono fissati
@@ -667,6 +725,7 @@ src/main/java/com/supplierops
   delivery/{domain,dto,repository,service,web}
   incident/{domain,dto,repository,service,web}
   report/{domain,dto,repository,service,web}
+  search/{dto,repository,service,web} ricerca globale a cinque sezioni, in sola lettura
   intake/{dto,service,web}            intake da documento: chiave API, validazione, idempotenza
   demo/                              seeder dimostrativo (infrastruttura, non dominio)
 src/main/resources
@@ -703,6 +762,10 @@ codice e disponibile su `/v3/api-docs`.
 
 ## Limiti noti
 
+- **Ricerca globale testuale, senza full-text.** `GET /api/v1/search` usa `ILIKE` con escaping come
+  le liste: nessuna rilevanza, nessuno stemming, nessuna ricerca per accenti (`ronchi` non trova
+  «Rònchi»). Restituisce al massimo cinque voci per sezione con il `total` complessivo, senza
+  paginazione, e non cerca utenti né offerte. Per l'elenco completo di un modulo si usa la sua lista.
 - **Rate limit per istanza.** Il contatore del login vive in memoria: con più repliche il conteggio
   non è condiviso e si azzera al riavvio. È una scelta deliberata per non introdurre Redis o un
   reverse proxy in una demo a istanza singola. L'IP è `request.getRemoteAddr()`; dietro un proxy

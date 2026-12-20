@@ -46,6 +46,7 @@ class OpenApiApiTest extends AbstractApiIntegrationTest {
                 "/api/v1/incidents",
                 "/api/v1/reports/suppliers",
                 "/api/v1/reports/suppliers/{id}",
+                "/api/v1/search",
                 "/api/v1/intake/offers"}) {
             assertThat(paths.has(path)).as("percorso mancante: %s", path).isTrue();
         }
@@ -66,5 +67,37 @@ class OpenApiApiTest extends AbstractApiIntegrationTest {
 
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.body().toLowerCase(java.util.Locale.ROOT)).contains("swagger");
+    }
+
+    /**
+     * La ricerca globale deve documentare parametri, forma della risposta e un esempio: una barra
+     * di ricerca si costruisce leggendo questa descrizione.
+     */
+    @Test
+    void searchEndpointDocumentsParametersSchemaAndExample() {
+        ApiResponse response = get("/v3/api-docs", null);
+        assertThat(response.status()).isEqualTo(200);
+        JsonNode document = response.json();
+
+        JsonNode operation = document.get("paths").get("/api/v1/search").get("get");
+        assertThat(operation).as("operazione GET /api/v1/search assente").isNotNull();
+
+        java.util.List<String> parameterNames = new java.util.ArrayList<>();
+        operation.get("parameters").forEach(parameter -> parameterNames.add(parameter.get("name").asString()));
+        assertThat(parameterNames).containsExactlyInAnyOrder("q", "types");
+
+        JsonNode content = operation.get("responses").get("200").get("content").get("application/json");
+        assertThat(content).isNotNull();
+        assertThat(content.get("schema").toString()).contains("SearchResponse");
+        // springdoc riporta l'esempio come oggetto JSON (non come stringa): serve la sua forma testuale.
+        assertThat(content.get("examples").get("ricerca").get("value").toString())
+                .contains("\"suppliers\"", "\"incidents\"");
+
+        JsonNode schema = document.get("components").get("schemas").get("SearchResponse");
+        assertThat(schema).as("schema SearchResponse assente").isNotNull();
+        for (String section : new String[]{"suppliers", "products", "rfqs", "orders", "incidents"}) {
+            assertThat(schema.get("properties").has(section))
+                    .as("sezione %s nello schema", section).isTrue();
+        }
     }
 }

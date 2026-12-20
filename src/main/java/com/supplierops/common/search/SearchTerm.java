@@ -36,11 +36,35 @@ public final class SearchTerm {
         if (q == null || q.isBlank()) {
             return null;
         }
-        String escaped = q.trim()
+        return "%" + escape(q) + "%";
+    }
+
+    /**
+     * Termine per {@code like} che deve comparire <strong>all'inizio</strong> del testo.
+     *
+     * <p>Stesso escaping di {@link #like(String)}, senza il jolly iniziale: con
+     * {@code like :prefisso escape '!'} si selezionano solo i valori che iniziano con il testo
+     * cercato. Serve alla ricerca globale per mettere davanti chi inizia con il termine, prima di
+     * chi lo contiene altrove. Anche qui il testo digitato resta testo: un termine come {@code 50%}
+     * diventa {@code 50!%%}, non un jolly.</p>
+     *
+     * @param q testo cercato dall'utente, può essere {@code null} o vuoto
+     * @return {@code null} se il testo è assente, altrimenti {@code testo%} con i jolly resi
+     *     letterali
+     */
+    public static String prefix(String q) {
+        if (q == null || q.isBlank()) {
+            return null;
+        }
+        return escape(q) + "%";
+    }
+
+    /** Normalizza il testo e rende letterali i caratteri jolly e l'escape stesso. */
+    private static String escape(String q) {
+        return q.trim()
                 .toLowerCase(Locale.ROOT)
                 .replace("!", "!!")
                 .replace("%", "!%")
                 .replace("_", "!_");
-        return "%" + escaped + "%";
     }
 }
