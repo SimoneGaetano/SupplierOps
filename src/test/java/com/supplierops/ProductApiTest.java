@@ -86,6 +86,39 @@ class ProductApiTest extends AbstractApiIntegrationTest {
         assertThat(duplicate.code()).isEqualTo("product_sku_already_exists");
     }
 
+    /**
+     * Lo SKU si salva con gli spazi esterni rimossi e in maiuscolo, in creazione e in modifica;
+     * l'unicità e la ricerca non dipendono da come è stato digitato.
+     */
+    @Test
+    void skuIsTrimmedAndStoredInUpperCase() {
+        String token = buyerToken();
+
+        ApiResponse created = post("/api/v1/products",
+                productBody(" ab-123 ", "Rondella M8", "PIECE"), token);
+
+        assertThat(created.status()).isEqualTo(201);
+        assertThat(created.json().get("sku").asString()).isEqualTo("AB-123");
+
+        // Lo stesso SKU digitato in minuscolo è un duplicato: il confronto ignora le maiuscole.
+        ApiResponse duplicate = post("/api/v1/products",
+                productBody("ab-123", "Rondella M10", "PIECE"), token);
+        assertThat(duplicate.status()).isEqualTo(409);
+        assertThat(duplicate.code()).isEqualTo("product_sku_already_exists");
+
+        // La ricerca resta insensibile alle maiuscole: lista prodotti e ricerca globale.
+        assertThat(skus(get("/api/v1/products?q=ab", token).json())).containsExactly("AB-123");
+        assertThat(get("/api/v1/search?q=ab", token).json()
+                .get("products").get("items").get(0).get("detail").asString()).isEqualTo("AB-123");
+
+        // Anche la modifica normalizza il valore prima di salvarlo.
+        String id = created.json().get("id").asString();
+        ApiResponse renamed = patch("/api/v1/products/" + id,
+                body(Map.of("sku", " ab-200 ")), token);
+        assertThat(renamed.status()).isEqualTo(200);
+        assertThat(renamed.json().get("sku").asString()).isEqualTo("AB-200");
+    }
+
     @Test
     void invalidUnitOfMeasureIsAFieldValidationError() {
         String token = buyerToken();

@@ -15,13 +15,33 @@ import org.junit.jupiter.api.Test;
 import com.supplierops.support.AbstractOrderApiTest;
 
 /**
- * Concorrenza su invio e annullamento dell'ordine.
+ * Concorrenza sull'ordine: creazione dalla stessa offerta, invio e annullamento.
  *
- * <p>Le due azioni non hanno un lock pessimistico: la difesa è {@code @Version} sull'ordine. Due
- * richieste simultanee devono produrre una sola transizione e un solo esito positivo; l'altra è un
- * 409. Il test guarda il database, non solo i codici: uno stato e una versione.</p>
+ * <p>Invio e annullamento non hanno un lock pessimistico: la difesa è {@code @Version} sull'ordine
+ * e il conflitto arriva come {@code version_conflict}. La creazione è protetta dalla pre-verifica
+ * del service e, se due richieste la superano insieme, dal vincolo {@code unique (offer_id)} del
+ * database: in entrambe le strade il codice è {@code order_already_exists}. Il test guarda il
+ * database, non solo i codici: uno stato, una versione, un solo ordine.</p>
  */
 class OrderConcurrencyApiTest extends AbstractOrderApiTest {
+
+    /**
+     * Due creazioni d'ordine simultanee dalla stessa offerta selezionata: una sola riesce, l'altra
+     * riceve {@code 409 order_already_exists} e nel database resta un solo ordine.
+     */
+    @Test
+    void concurrentOrderCreationsProduceASingleOrder() throws Exception {
+        String buyer = buyerToken("buyer@example.com");
+        var scenario = selectedOffer(buyer, "SKU-001", "Viti M6", "Alfa Srl",
+                "IT11111111111", "10", "12.3456");
+
+        List<ApiResponse> responses = simultaneously(
+                () -> createOrder(buyer, scenario.offerId()));
+
+        assertThat(responses).extracting(ApiResponse::status).containsExactlyInAnyOrder(201, 409);
+        assertThat(conflictCode(responses)).isEqualTo("order_already_exists");
+        assertThat(count("purchase_order")).isEqualTo(1);
+    }
 
     @Test
     void concurrentSubmitsProduceASingleTransition() throws Exception {
@@ -32,7 +52,7 @@ class OrderConcurrencyApiTest extends AbstractOrderApiTest {
         List<ApiResponse> responses = simultaneously(() -> action(buyer, orderId, "submit"));
 
         assertThat(responses).extracting(ApiResponse::status).containsExactlyInAnyOrder(200, 409);
-        assertThat(conflictCode(responses)).isIn("conflict", "invalid_state_transition");
+        assertThat(conflictCode(responses)).isIn("version_conflict", "invalid_state_transition");
         assertThat(orderDetail(buyer, orderId).get("status").asString())
                 .isEqualTo("PENDING_APPROVAL");
         assertThat(ordersInStatus("PENDING_APPROVAL")).isEqualTo(1);
@@ -48,7 +68,7 @@ class OrderConcurrencyApiTest extends AbstractOrderApiTest {
         List<ApiResponse> responses = simultaneously(() -> action(buyer, orderId, "cancel"));
 
         assertThat(responses).extracting(ApiResponse::status).containsExactlyInAnyOrder(200, 409);
-        assertThat(conflictCode(responses)).isIn("conflict", "invalid_state_transition");
+        assertThat(conflictCode(responses)).isIn("version_conflict", "invalid_state_transition");
         var detail = orderDetail(buyer, orderId);
         assertThat(detail.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(detail.get("cancelledAt").isNull()).isFalse();

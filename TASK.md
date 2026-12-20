@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.6  
+**Versione:** 2.7  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -313,18 +313,35 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M12 eseguita** (ricerca globale, senza AI: un endpoint `GET /api/v1/search` a
-cinque sezioni, `ILIKE` con escaping, visibilità invariata, nessuna migrazione; **359 test** verdi in
-locale, CI da verificare al primo push). Prima: M11 chiusa e pubblicata (commit `faca844`, CI verde) e
-M11.5 conclusa il 19/12/2026 con il ripiego **«l'intake resta dimostrabile in locale»** perché il
-piano gratuito Render Free da 512 MB non regge n8n in modo stabile (commit del ripiego `f998bf4`, CI
-verde). L'applicazione è Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M12.5 eseguita** (rifiniture backend: niente auto-disattivazione dell'admin né
+sistema senza amministratori attivi, filtro `q` sull'elenco utenti, codici `version_conflict` e
+`order_already_exists`, numeri leggibili in una sola classe, SKU salvato in maiuscolo; nessuna
+funzionalità nuova, nessuna migrazione; **370 test** verdi in locale, CI da verificare al primo push).
+Prima: M12 eseguita (ricerca globale, senza AI: un endpoint `GET /api/v1/search` a cinque sezioni,
+`ILIKE` con escaping, visibilità invariata; 359 test), M11 chiusa e pubblicata (commit `faca844`, CI
+verde) e M11.5 conclusa il 19/12/2026 con il ripiego **«l'intake resta dimostrabile in locale»**
+perché il piano gratuito Render Free da 512 MB non regge n8n in modo stabile (commit del ripiego
+`f998bf4`, CI verde). L'applicazione è Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V9, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, ricerca globale, errori uniformi in Problem Details, health/info pubblici senza
 dettagli, OpenAPI e Swagger UI attivi di default con interruttore, rate limit del login e pulizia
 periodica dei refresh token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e
-di concorrenza) è verde con **359 test**.
+di concorrenza) è verde con **370 test**.
+
+La **M12.5** chiude in blocco i piccoli debiti rimandati dalle milestone precedenti, senza
+funzionalità nuove. Un amministratore non può più disattivare il proprio account
+(`409 self_deactivation_forbidden`) e nessuna operazione — disattivazione o rimozione del ruolo
+`ADMIN` — può lasciare il sistema senza amministratori attivi (`409 last_admin_protected`), nemmeno
+con due richieste simultanee: le righe degli amministratori attivi vengono bloccate prima di
+contarle. L'elenco utenti accetta `?q=` su email e nome (senza distinzione di maiuscole, `%` e `_`
+letterali). Un conflitto di versione su richiesta di offerta, offerta o ordine risponde `409
+version_conflict`; la corsa fra due creazioni dell'ordine della stessa offerta risponde `409
+order_already_exists` anche quando a intervenire è il vincolo unico del database. I numeri leggibili
+di richieste di offerta e ordini vivono in una sola classe condivisa, con formato e numeri invariati
+(`RFQ-2026-000001`, `PO-2026-000001`). Lo SKU si salva con spazi esterni rimossi e in maiuscolo, in
+creazione e in modifica; la ricerca resta insensibile alle maiuscole. Nessuna migrazione (`V9` resta
+l'ultima), nessuna dipendenza nuova, nessun permesso nuovo.
 
 La **M12** aggiunge la **ricerca globale** richiesta dalla roadmap: un unico endpoint
 `GET /api/v1/search?q=…[&types=…]` che cerca insieme fornitori (nome, P.IVA), prodotti (SKU, nome),
@@ -384,8 +401,7 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M12.5 (rifiniture backend: regole dell'amministratore, filtro `q` sull'elenco
-utenti, codici d'errore dedicati, numeri leggibili generalizzati, normalizzazione SKU), poi il
-frontend React (M13) e l'assistente in sola lettura (disegno da fissare subito); monitorare la demo e
-i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta dimostrabile in locale con i
-comandi del `README.md`.**
+**Prossima azione: M13 — Frontend React/TypeScript/Tailwind** (ricerca «mentre scrivi», CORS/CSRF
+definitivi, fuso delle date di business), poi l'assistente in sola lettura con il disegno già fissato;
+monitorare la demo e i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta dimostrabile
+in locale con i comandi del `README.md`.

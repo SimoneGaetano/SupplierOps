@@ -395,7 +395,11 @@ refresh token si trovano in `src/main/resources/application.yml` sotto `supplier
 ## API
 
 Tutte le API sono sotto `/api/v1` e parlano JSON. Gli errori usano il formato Problem Details
-(RFC 9457) con i campi aggiuntivi `code` e `errors[]`, anche per 401, 403, 415 e 429.
+(RFC 9457) con i campi aggiuntivi `code` e `errors[]`, anche per 401, 403, 415 e 429. Due codici
+dedicati distinguono i conflitti che il client tratta in modo diverso: `version_conflict` (il
+documento è stato modificato da un'altra operazione: rileggere e ritentare) e `order_already_exists`
+(l'offerta ha già un ordine, anche quando la seconda creazione arriva insieme alla prima); ogni
+altro vincolo di integrità resta `conflict`.
 
 ```powershell
 # login: restituisce access token (15 minuti) e refresh token (7 giorni)
@@ -430,7 +434,10 @@ try {
 }
 
 # utenti (solo ADMIN): elenco paginato, creazione, modifica di ruoli e stato attivo
+# q filtra su email e nome (senza distinzione di maiuscole; % e _ restano testo letterale)
 Invoke-RestMethod 'http://localhost:8080/api/v1/users?page=0&size=20&sort=email,asc' `
+  -Headers @{ Authorization = "Bearer $($login.accessToken)" }
+Invoke-RestMethod 'http://localhost:8080/api/v1/users?q=rossi&page=0&size=20' `
   -Headers @{ Authorization = "Bearer $($login.accessToken)" }
 
 # fornitori: ricerca, filtri e paginazione (la P.IVA viene normalizzata dal server)
@@ -567,12 +574,12 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `POST /api/v1/auth/logout` | pubblico (con refresh token) | `204`, revoca la sessione |
 | `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
 | `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca le sessioni |
-| `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | niente reset password né cancellazione |
+| `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | elenco con `q` (email, nome) e ordinamento in whitelist; niente reset password né cancellazione. Un admin non può disattivare se stesso (`409 self_deactivation_forbidden`) né lasciare il sistema senza admin attivi, disattivandolo o togliendogli il ruolo (`409 last_admin_protected`) |
 | `GET /api/v1/suppliers`, `GET /api/v1/suppliers/{id}` | tutti i ruoli autenticati | lista paginata con `q` e `active`; il dettaglio include i contatti |
 | `POST /api/v1/suppliers`, `PATCH /api/v1/suppliers/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | la P.IVA è normalizzata e unica; nessun `DELETE`: si usa `active=false` |
 | `POST /api/v1/suppliers/{id}/contacts`, `PATCH …/contacts/{contactId}`, `DELETE …/contacts/{contactId}` | `PROCUREMENT_MANAGER`, `BUYER` | al più un contatto primario per fornitore; i contatti sono l'unica entità cancellabile |
 | `GET /api/v1/products`, `GET /api/v1/products/{id}` | tutti i ruoli autenticati | filtri `q`, `active`, `unitOfMeasure` |
-| `POST /api/v1/products`, `PATCH /api/v1/products/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | SKU unico; nessun `DELETE`: si usa `active=false` |
+| `POST /api/v1/products`, `PATCH /api/v1/products/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | SKU unico, salvato con spazi esterni rimossi e in maiuscolo (la ricerca resta insensibile alle maiuscole); nessun `DELETE`: si usa `active=false` |
 | `GET /api/v1/rfqs`, `GET /api/v1/rfqs/{id}` | tutti i ruoli autenticati | lista paginata con `q` (numero e titolo) e `status`; il dettaglio include righe e fornitori invitati, la lista no. Il `BUYER` vede solo le proprie RFQ: quelle di un altro utente rispondono `404` |
 | `POST /api/v1/rfqs` | `PROCUREMENT_MANAGER`, `BUYER` | crea bozza, righe e invitati nella stessa transazione; `number` e `status` li assegna il server |
 | `PUT /api/v1/rfqs/{id}`, `PUT …/lines`, `PUT …/suppliers` | `PROCUREMENT_MANAGER`, `BUYER` | solo in `DRAFT`: fuori dalla bozza rispondono `409 rfq_not_editable` |
@@ -658,9 +665,10 @@ errori.
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**359 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**370 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
-IVA, l'invariante del contatto primario, le macchine a stati e i formati dei numeri di RFQ e ordini,
+IVA, l'invariante del contatto primario, le macchine a stati, il formato condiviso dei numeri di RFQ e
+ordini e la traduzione in `ProblemDetail` dei conflitti di versione e del doppio ordine,
 il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle righe), la derivazione
 dell'adempimento dalle quantità, l'escaping del termine di ricerca, gli arrotondamenti dei KPI
 (quattro decimali, denominatore zero → `null`), il rate limiter del login (soglia, chiave e scadenza
@@ -702,7 +710,11 @@ rate limit dell'endpoint indipendente da quello del login. La **ricerca globale*
 `SearchApiTest`: cinque sezioni con al massimo cinque voci, ordinamento stabile prefisso → contiene,
 jolly letterali, `types`, incidenti per descrizione e nota di risoluzione, ambito di due buyer
 (anche nel `total`), validazione di `q` e `types`, numero di query misurato con le statistiche
-Hibernate (10 con tutte le sezioni, 2 con `types=rfqs`, 4 con due sezioni). Il **workflow n8n** non è un requisito:
+Hibernate (10 con tutte le sezioni, 2 con `types=rfqs`, 4 con due sezioni). Le **rifiniture backend**
+sono coperte da test propri: regole dell'amministratore (auto-disattivazione, ultimo admin, due
+disattivazioni simultanee che non lasciano zero admin attivi), filtro `q` sugli utenti (maiuscole,
+jolly letterali, paginazione, `403` per i non amministratori), conflitto di versione e corsa fra due
+creazioni dello stesso ordine. Il **workflow n8n** non è un requisito:
 non entra in CI e la suite non lo esegue. I test che ragionano sulle scadenze usano la data **UTC**
 dell'applicazione, non quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una.
 La build dà lo stesso esito su ogni macchina: i valori che decidono l'esito dei test sono fissati
@@ -715,7 +727,7 @@ termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 ```
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
-  common/{config,error,money,pagination,persistence,search,security}
+  common/{config,error,money,number,pagination,persistence,search,security}
   user/{domain,dto,repository,service,web}
   supplier/{domain,dto,repository,service,web}
   catalog/{domain,dto,repository,service,web}
@@ -762,6 +774,9 @@ codice e disponibile su `/v3/api-docs`.
 
 ## Limiti noti
 
+- **SKU e dati storici.** Lo SKU si salva con spazi esterni rimossi e in maiuscolo dalla creazione e
+  dalla modifica; eventuali codici salvati in minuscolo prima di questa regola non vengono riscritti
+  (nessuna migrazione), ma unicità e ricerca ignorano le maiuscole, quindi non si possono duplicare.
 - **Ricerca globale testuale, senza full-text.** `GET /api/v1/search` usa `ILIKE` con escaping come
   le liste: nessuna rilevanza, nessuno stemming, nessuna ricerca per accenti (`ronchi` non trova
   «Rònchi»). Restituisce al massimo cinque voci per sezione con il `total` complessivo, senza

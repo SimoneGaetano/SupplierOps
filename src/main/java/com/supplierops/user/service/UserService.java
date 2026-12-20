@@ -1,5 +1,6 @@
 package com.supplierops.user.service;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -12,8 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.supplierops.common.error.EmailAlreadyExistsException;
 import com.supplierops.common.error.InvalidCurrentPasswordException;
 import com.supplierops.common.error.InvalidRequestException;
+import com.supplierops.common.error.LastAdminProtectedException;
 import com.supplierops.common.error.ResourceNotFoundException;
+import com.supplierops.common.error.SelfDeactivationForbiddenException;
 import com.supplierops.common.pagination.PageResponse;
+import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.SecurityEventLogger;
 import com.supplierops.user.domain.AppUser;
 import com.supplierops.user.domain.PasswordPolicy;
@@ -79,18 +83,62 @@ public class UserService {
         return userRepository.save(admin);
     }
 
+    /**
+     * Elenco paginato: {@code q} cerca su email e nome, senza distinzione di maiuscole e con i
+     * caratteri jolly trattati come testo; senza {@code q} l'elenco è completo.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<UserResponse> list(Pageable pageable) {
-        return PageResponse.of(userRepository.findAll(pageable).map(mapper::toResponse));
+    public PageResponse<UserResponse> list(Pageable pageable, String q) {
+        return PageResponse.of(userRepository.search(SearchTerm.like(q), pageable)
+                .map(mapper::toResponse));
     }
 
+    /**
+     * Modifica di ruoli e stato di attività di un utente.
+     *
+     * <p>Due regole proteggono l'amministrazione del sistema:</p>
+     * <ul>
+     *   <li>un amministratore non può <strong>disattivare se stesso</strong>: perderebbe l'accesso
+     *       senza un modo per rientrare;</li>
+     *   <li>nessuna operazione — disattivazione o rimozione del ruolo {@code ADMIN} — può lasciare
+     *       il sistema <strong>senza amministratori attivi</strong>: nessuno potrebbe più gestire
+     *       utenti, ruoli e accessi.</li>
+     * </ul>
+     *
+     * <p>La prima regola ha la precedenza: è più specifica e vale anche quando l'amministratore è
+     * l'ultimo rimasto. La seconda richiede di leggere un conteggio e di decidere una scrittura in
+     * base a quel conteggio: due disattivazioni simultanee degli ultimi due amministratori
+     * leggerebbero entrambe «due amministratori» e procederebbero. Per questo, quando la modifica
+     * può togliere un amministratore attivo, le righe degli amministratori attivi vengono bloccate
+     * prima di essere lette: la seconda transazione attende il commit della prima e conta lo stato
+     * aggiornato. L'entità {@code app_user} resta senza {@code @Version}: il lock pessimistico
+     * serve qui, dove il conteggio è parte dell'invariante, non per le modifiche anagrafiche.</p>
+     */
     @Transactional
-    public UserResponse update(UUID userId, UpdateUserRequest request) {
+    public UserResponse update(UUID userId, UpdateUserRequest request, UUID actorId) {
+        if (Boolean.FALSE.equals(request.active()) && userId.equals(actorId)) {
+            throw new SelfDeactivationForbiddenException();
+        }
+        if (request.roles() != null && request.roles().isEmpty()) {
+            throw new InvalidRequestException("roles", "Assegnare almeno un ruolo");
+        }
+
+        boolean mayRemoveActiveAdmin =
+                request.roles() != null || Boolean.FALSE.equals(request.active());
+        List<AppUser> activeAdmins = mayRemoveActiveAdmin
+                ? userRepository.lockActiveAdmins(UserRole.ADMIN)
+                : List.of();
+
         AppUser user = getById(userId);
+        boolean staysActiveAdmin = resultingActive(user, request)
+                && resultingRoles(user, request).contains(UserRole.ADMIN);
+        boolean anotherActiveAdminExists = activeAdmins.stream()
+                .anyMatch(admin -> !admin.getId().equals(userId));
+        if (isActiveAdmin(user) && !staysActiveAdmin && !anotherActiveAdminExists) {
+            throw new LastAdminProtectedException();
+        }
+
         if (request.roles() != null) {
-            if (request.roles().isEmpty()) {
-                throw new InvalidRequestException("roles", "Assegnare almeno un ruolo");
-            }
             user.replaceRoles(request.roles());
         }
         if (request.active() != null) {
@@ -103,6 +151,21 @@ public class UserService {
         }
         userRepository.save(user);
         return mapper.toResponse(user);
+    }
+
+    /** L'utente è un amministratore con l'account attivo. */
+    private static boolean isActiveAdmin(AppUser user) {
+        return user.isActive() && user.getRoles().contains(UserRole.ADMIN);
+    }
+
+    /** Stato di attività che l'utente avrà dopo la modifica richiesta. */
+    private static boolean resultingActive(AppUser user, UpdateUserRequest request) {
+        return request.active() != null ? request.active() : user.isActive();
+    }
+
+    /** Ruoli che l'utente avrà dopo la modifica richiesta: {@code roles} sostituisce l'insieme. */
+    private static Set<UserRole> resultingRoles(AppUser user, UpdateUserRequest request) {
+        return request.roles() != null ? Set.copyOf(request.roles()) : user.getRoles();
     }
 
     /**

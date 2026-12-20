@@ -37,6 +37,14 @@ public class ApiExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    /**
+     * Nome del vincolo che rende unico l'ordine di un'offerta. PostgreSQL riporta il nome del
+     * vincolo violato nel messaggio dell'errore: è l'unico modo per distinguere, in questo punto
+     * unico di traduzione, la corsa fra due creazioni dello stesso ordine da qualunque altra
+     * violazione di integrità.
+     */
+    static final String ORDER_OFFER_CONSTRAINT = "uq_purchase_order_offer";
+
     @ExceptionHandler(ApiException.class)
     ProblemDetail handleApiException(ApiException exception, HttpServletRequest request) {
         ProblemDetail problem = ApiProblems.create(exception.getStatus(), exception.getCode(),
@@ -116,11 +124,21 @@ public class ApiExceptionHandler {
     /**
      * Violazione di un vincolo del database non intercettata prima nel service (es. due creazioni
      * concorrenti con la stessa email): il vincolo unico è l'ultima difesa, la risposta resta un 409.
+     *
+     * <p>La corsa fra due creazioni dell'ordine della stessa offerta ha già un codice proprio
+     * ({@code order_already_exists}), usato dal controllo del service: se due richieste superano
+     * insieme quel controllo, il vincolo {@code uq_purchase_order_offer} è l'ultima difesa e la
+     * risposta non deve tornare un {@code conflict} generico. Il nome del vincolo arriva dal
+     * messaggio di PostgreSQL; se il messaggio non lo contiene, resta il codice generico.</p>
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleIntegrityViolation(DataIntegrityViolationException exception, HttpServletRequest request) {
-        LOGGER.warn("Violazione di integrità non gestita nel service: {}",
-                exception.getMostSpecificCause().getMessage());
+        String cause = exception.getMostSpecificCause().getMessage();
+        LOGGER.warn("Violazione di integrità non gestita nel service: {}", cause);
+        if (cause != null && cause.contains(ORDER_OFFER_CONSTRAINT)) {
+            return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.ORDER_ALREADY_EXISTS,
+                    "L'offerta ha già un ordine", instance(request));
+        }
         return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.CONFLICT,
                 "La richiesta viola un vincolo di integrità", instance(request));
     }
@@ -129,15 +147,17 @@ public class ApiExceptionHandler {
      * Conflitto di locking ottimistico: due operazioni hanno modificato lo stesso documento quasi
      * insieme e la seconda arriva su una versione già superata.
      *
-     * <p>È il caso della selezione dell'offerta: la prima aggiudicazione vince, la seconda riceve
-     * un 409 e non deve ritentare alla cieca, perché il vincitore esiste già.</p>
+     * <p>È il caso della selezione dell'offerta e delle transizioni dell'ordine: la prima
+     * operazione vince, la seconda riceve un 409 con codice {@code version_conflict}, distinto dal
+     * {@code conflict} generico dei vincoli di integrità. Il client capisce che il documento è
+     * cambiato e che l'azione va riletta, non che la richiesta fosse malformata.</p>
      */
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail handleOptimisticLock(OptimisticLockingFailureException exception,
                                        HttpServletRequest request) {
         LOGGER.warn("Conflitto di versione su {} {}: {}",
                 request.getMethod(), request.getRequestURI(), exception.getMessage());
-        return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.CONFLICT,
+        return ApiProblems.create(HttpStatus.CONFLICT, ApiErrorCode.VERSION_CONFLICT,
                 "Il documento è stato modificato da un'altra operazione", instance(request));
     }
 

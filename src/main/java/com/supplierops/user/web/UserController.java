@@ -60,8 +60,10 @@ public class UserController {
     @GetMapping
     PageResponse<UserResponse> list(@RequestParam(defaultValue = "0") int page,
                                     @RequestParam(defaultValue = "20") int size,
-                                    @RequestParam(required = false) String sort) {
-        return userService.list(PageRequests.from(page, size, sort, DEFAULT_SORT, SORTABLE_PROPERTIES));
+                                    @RequestParam(required = false) String sort,
+                                    @RequestParam(required = false) String q) {
+        return userService.list(
+                PageRequests.from(page, size, sort, DEFAULT_SORT, SORTABLE_PROPERTIES), q);
     }
 
     @PostMapping
@@ -75,8 +77,9 @@ public class UserController {
     }
 
     @PatchMapping("/{id}")
-    UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest request) {
-        return userService.update(id, request);
+    UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest request,
+                        @AuthenticationPrincipal Jwt jwt) {
+        return userService.update(id, request, UUID.fromString(jwt.getSubject()));
     }
 
     @PutMapping("/me/password")

@@ -18,6 +18,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import com.supplierops.catalog.repository.ProductRepository;
+import com.supplierops.common.number.BusinessNumber;
 import com.supplierops.delivery.repository.DeliveryRepository;
 import com.supplierops.incident.domain.IncidentStatus;
 import com.supplierops.incident.repository.IncidentRepository;
@@ -28,7 +29,6 @@ import com.supplierops.order.domain.OrderStatus;
 import com.supplierops.order.domain.PurchaseOrder;
 import com.supplierops.order.repository.PurchaseOrderRepository;
 import com.supplierops.rfq.domain.Rfq;
-import com.supplierops.rfq.domain.RfqNumber;
 import com.supplierops.rfq.domain.RfqStatus;
 import com.supplierops.rfq.repository.RfqRepository;
 import com.supplierops.supplier.repository.SupplierRepository;
@@ -134,7 +134,7 @@ class DemoDataSeederIntegrationTest {
 
         // La seconda richiesta demo è dedicata ai cinque campioni dell'intake.
         Rfq intake = intakeRfq();
-        String expectedNumber = RfqNumber.format(LocalDate.now(clock).getYear(), 2);
+        String expectedNumber = BusinessNumber.format("RFQ", LocalDate.now(clock).getYear(), 2);
         assertThat(intake.getNumber()).isEqualTo(expectedNumber);
         assertThat(intake.getNumber()).endsWith("-000002");
         assertThat(intake.getStatus()).isEqualTo(RfqStatus.SENT);

@@ -1,5 +1,6 @@
 package com.supplierops.catalog.service;
 
+import java.util.Locale;
 import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
@@ -20,9 +21,10 @@ import com.supplierops.common.search.SearchTerm;
 /**
  * Casi d'uso sul catalogo prodotti: creazione, ricerca, dettaglio e modifica.
  *
- * <p>Le regole sono poche e volutamente esplicite: SKU obbligatorio e unico, unità di misura
- * nell'insieme chiuso ammesso, nessun prezzo (il prezzo appartiene alle offerte). Il prodotto non
- * si cancella: {@code active = false} lo toglie dai nuovi flussi ma lascia intatto lo storico.</p>
+ * <p>Le regole sono poche e volutamente esplicite: SKU obbligatorio, unico e normalizzato — spazi
+ * esterni rimossi e maiuscolo, come la partita IVA del fornitore —, unità di misura nell'insieme
+ * chiuso ammesso, nessun prezzo (il prezzo appartiene alle offerte). Il prodotto non si cancella:
+ * {@code active = false} lo toglie dai nuovi flussi ma lascia intatto lo storico.</p>
  */
 @Service
 public class ProductService {
@@ -37,8 +39,8 @@ public class ProductService {
 
     @Transactional
     public ProductResponse create(CreateProductRequest request) {
-        String sku = request.sku().trim();
-        if (productRepository.existsBySku(sku)) {
+        String sku = normalizeSku(request.sku());
+        if (productRepository.existsBySkuIgnoreCase(sku)) {
             throw new SkuAlreadyExistsException(sku);
         }
         Product product = new Product(sku, request.name().trim(),
@@ -67,8 +69,8 @@ public class ProductService {
     public ProductResponse update(UUID productId, UpdateProductRequest request) {
         Product product = getById(productId);
         if (request.sku() != null) {
-            String sku = request.sku().trim();
-            if (productRepository.existsBySkuAndIdNot(sku, productId)) {
+            String sku = normalizeSku(request.sku());
+            if (productRepository.existsBySkuIgnoreCaseAndIdNot(sku, productId)) {
                 throw new SkuAlreadyExistsException(sku);
             }
             product.changeSku(sku);
@@ -93,6 +95,19 @@ public class ProductService {
     public Product getById(UUID productId) {
         return productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Prodotto non trovato"));
+    }
+
+    /**
+     * SKU canonico: spazi esterni rimossi e maiuscolo.
+     *
+     * <p>Lo SKU è il codice con cui si cerca un articolo: " ab-123 " e "AB-123" devono essere lo
+     * stesso prodotto, sia per il controllo di unicità sia per chi legge la risposta. La ricerca
+     * resta insensibile alle maiuscole perché il confronto è già su {@code lower(sku)}. I prodotti
+     * salvati prima di questa regola non si riscrivono: il controllo di unicità ignora comunque le
+     * maiuscole, quindi un codice storico in minuscolo non può essere duplicato.</p>
+     */
+    private static String normalizeSku(String rawSku) {
+        return rawSku.trim().toUpperCase(Locale.ROOT);
     }
 
     private static String textOrNull(String value) {

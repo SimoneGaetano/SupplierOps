@@ -268,7 +268,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private UUID ensureProduct(String sku, String name, String description, String unitOfMeasure) {
-        Optional<com.supplierops.catalog.domain.Product> existing = productRepository.findBySku(sku);
+        Optional<com.supplierops.catalog.domain.Product> existing = productRepository.findBySkuIgnoreCase(sku);
         if (existing.isPresent()) {
             UUID id = existing.get().getId();
             logSkipped("product", sku, id);

@@ -2,6 +2,7 @@ package com.supplierops;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import com.supplierops.support.AbstractApiIntegrationTest;
 import com.supplierops.user.domain.AppUser;
 import com.supplierops.user.domain.UserRole;
+
+import tools.jackson.databind.JsonNode;
 
 /**
  * Gestione utenti riservata agli ADMIN, più il cambio password self-service.
@@ -182,5 +185,84 @@ class UserAdminApiTest extends AbstractApiIntegrationTest {
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.code()).isEqualTo("validation_failed");
         assertThat(response.json().get("errors").get(0).get("field").asString()).isEqualTo("password");
+    }
+
+    /** {@code q} cerca su email e nome, senza distinzione di maiuscole; senza {@code q} l'elenco è completo. */
+    @Test
+    void listFiltersByEmailAndNameWithoutCaseSensitivity() {
+        String token = adminToken();
+        createNamedUser(token, "mario.rossi@example.com", "Mario Rossi", "BUYER");
+        createNamedUser(token, "lucia.bianchi@example.com", "Lucia Bianchi", "VIEWER");
+        createNamedUser(token, "anna.verdi@example.com", "Anna Verdi", "BUYER");
+
+        assertThat(emails(get("/api/v1/users?q=ROSSI", token).json()))
+                .containsExactly("mario.rossi@example.com");
+        assertThat(emails(get("/api/v1/users?q=bianchi", token).json()))
+                .containsExactly("lucia.bianchi@example.com");
+        assertThat(emails(get("/api/v1/users?q=ANNA.VERDI", token).json()))
+                .containsExactly("anna.verdi@example.com");
+        assertThat(get("/api/v1/users?q=example.com", token).json().get("totalElements").asLong())
+                .isEqualTo(4);
+        assertThat(get("/api/v1/users?q=nessuno", token).json().get("totalElements").asLong()).isZero();
+        // Un termine di soli spazi non restringe l'elenco, come nelle altre liste.
+        assertThat(get("/api/v1/users?q=%20%20", token).json().get("totalElements").asLong())
+                .isEqualTo(4);
+    }
+
+    /** I caratteri jolly restano testo; il filtro convive con paginazione e ordinamento. */
+    @Test
+    void listFilterTreatsWildcardsAsTextAndWorksWithPaginationAndSort() {
+        String token = adminToken();
+        createNamedUser(token, "alfa@example.com", "Sconto 50% Srl", "VIEWER");
+        createNamedUser(token, "beta@example.com", "Sconto 500 Srl", "VIEWER");
+        createNamedUser(token, "gamma@example.com", "A_B Utente", "VIEWER");
+        createNamedUser(token, "delta@example.com", "AXB Utente", "VIEWER");
+
+        assertThat(emails(get("/api/v1/users?q=50%25", token).json()))
+                .containsExactly("alfa@example.com");
+        assertThat(emails(get("/api/v1/users?q=a_b", token).json()))
+                .containsExactly("gamma@example.com");
+
+        // «utente» compare nel nome degli ultimi due e nel nome dell'admin di default: tre utenti.
+        ApiResponse firstPage = get("/api/v1/users?q=utente&page=0&size=2&sort=email,desc", token);
+        ApiResponse secondPage = get("/api/v1/users?q=utente&page=1&size=2&sort=email,desc", token);
+
+        assertThat(firstPage.status()).isEqualTo(200);
+        assertThat(firstPage.json().get("totalElements").asLong()).isEqualTo(3);
+        assertThat(firstPage.json().get("totalPages").asInt()).isEqualTo(2);
+        assertThat(emails(firstPage.json()))
+                .containsExactly("gamma@example.com", "delta@example.com");
+        assertThat(emails(secondPage.json())).containsExactly("admin@example.com");
+    }
+
+    /** Il filtro non cambia i permessi: l'elenco utenti resta degli amministratori. */
+    @Test
+    void userFilterIsReservedToAdmins() {
+        String buyerToken = loginAs("buyer@example.com", UserRole.BUYER);
+
+        ApiResponse response = get("/api/v1/users?q=buyer@example.com", buyerToken);
+
+        assertThat(response.status()).isEqualTo(403);
+        assertThat(response.code()).isEqualTo("access_denied");
+    }
+
+    private void createNamedUser(String token, String email, String fullName, String role) {
+        ApiResponse response = post("/api/v1/users", body(Map.of(
+                "email", email,
+                "fullName", fullName,
+                "password", DEFAULT_PASSWORD,
+                "roles", List.of(role))), token);
+        assertThat(response.status())
+                .as("creazione utente %s non riuscita: %s", email, response.body())
+                .isEqualTo(201);
+    }
+
+    private static List<String> emails(JsonNode page) {
+        List<String> emails = new ArrayList<>();
+        JsonNode content = page.get("content");
+        for (int index = 0; index < content.size(); index++) {
+            emails.add(content.get(index).get("email").asString());
+        }
+        return emails;
     }
 }

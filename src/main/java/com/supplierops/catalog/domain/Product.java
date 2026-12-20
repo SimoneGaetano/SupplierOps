@@ -42,7 +42,7 @@ public class Product extends AuditableEntity {
     }
 
     /**
-     * @param sku codice articolo, già ripulito dagli spazi esterni
+     * @param sku codice articolo, già normalizzato dal service: spazi esterni rimossi e maiuscolo
      * @param name nome leggibile
      * @param unitOfMeasure unità di misura
      */

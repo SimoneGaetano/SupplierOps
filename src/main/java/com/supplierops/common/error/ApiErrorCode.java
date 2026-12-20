@@ -99,6 +99,12 @@ public enum ApiErrorCode {
     /** Chi ha creato l'ordine non può approvarlo: la separazione dei compiti è una regola. */
     SELF_APPROVAL_FORBIDDEN("self_approval_forbidden"),
 
+    /** Un amministratore non può disattivare il proprio account. */
+    SELF_DEACTIVATION_FORBIDDEN("self_deactivation_forbidden"),
+
+    /** L'operazione lascerebbe il sistema senza amministratori attivi. */
+    LAST_ADMIN_PROTECTED("last_admin_protected"),
+
     /** Il rifiuto di un ordine richiede una motivazione non vuota. */
     REJECTION_REASON_REQUIRED("rejection_reason_required"),
 
@@ -122,6 +128,9 @@ public enum ApiErrorCode {
 
     /** Conflitto generico su un vincolo di integrità. */
     CONFLICT("conflict"),
+
+    /** Il documento è stato modificato da un'altra operazione: rileggere e ritentare. */
+    VERSION_CONFLICT("version_conflict"),
 
     /** Chiave di idempotenza dell'intake già usata con un corpo diverso: nessuna sovrascrittura. */
     IDEMPOTENCY_KEY_REUSED("idempotency_key_reused"),

@@ -22,13 +22,14 @@ import com.supplierops.catalog.domain.UnitOfMeasure;
  */
 public interface ProductRepository extends JpaRepository<Product, UUID> {
 
-    boolean existsBySku(String sku);
+    /** SKU unico senza distinzione di maiuscole: copre anche eventuali codici storici in minuscolo. */
+    boolean existsBySkuIgnoreCase(String sku);
 
     /** Prodotto per SKU: serve alla verifica di idempotenza del seeder. */
-    Optional<Product> findBySku(String sku);
+    Optional<Product> findBySkuIgnoreCase(String sku);
 
     /** Usato in modifica: lo SKU può restare quello attuale senza entrare in conflitto con sé stesso. */
-    boolean existsBySkuAndIdNot(String sku, UUID id);
+    boolean existsBySkuIgnoreCaseAndIdNot(String sku, UUID id);
 
     @Query("""
             select p from Product p

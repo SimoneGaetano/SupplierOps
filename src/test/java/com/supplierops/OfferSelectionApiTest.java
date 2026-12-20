@@ -226,7 +226,7 @@ class OfferSelectionApiTest extends AbstractOfferApiTest {
                     .filter(response -> response.status() == 409)
                     .findFirst()
                     .orElseThrow();
-            assertThat(conflict.code()).isIn("conflict", "invalid_state_transition");
+            assertThat(conflict.code()).isIn("version_conflict", "invalid_state_transition");
         } finally {
             executor.shutdownNow();
         }

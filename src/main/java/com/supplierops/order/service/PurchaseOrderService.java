@@ -20,6 +20,7 @@ import com.supplierops.common.error.OfferNotSelectedException;
 import com.supplierops.common.error.RejectionReasonRequiredException;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.money.MoneyAmounts;
+import com.supplierops.common.number.BusinessNumber;
 import com.supplierops.common.pagination.PageResponse;
 import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.CurrentActor;
@@ -31,7 +32,6 @@ import com.supplierops.offer.service.OfferService;
 import com.supplierops.order.domain.OrderStatus;
 import com.supplierops.order.domain.PurchaseOrder;
 import com.supplierops.order.domain.PurchaseOrderLine;
-import com.supplierops.order.domain.PurchaseOrderNumber;
 import com.supplierops.order.dto.CreateOrderRequest;
 import com.supplierops.order.dto.OrderDetailResponse;
 import com.supplierops.order.dto.OrderSummaryResponse;
@@ -111,7 +111,7 @@ public class PurchaseOrderService {
                 .toList();
         BigDecimal subtotal = MoneyAmounts.documentTotal(lineTotals);
 
-        String number = PurchaseOrderNumber.format(LocalDate.now(clock).getYear(),
+        String number = BusinessNumber.format("PO", LocalDate.now(clock).getYear(),
                 orderRepository.nextNumber());
         PurchaseOrder order = new PurchaseOrder(number, offer, offer.getRfq(), offer.getSupplier(),
                 offer.getCurrency(), subtotal);

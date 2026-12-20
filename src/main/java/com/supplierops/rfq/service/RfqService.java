@@ -22,6 +22,7 @@ import com.supplierops.common.error.InactiveSupplierException;
 import com.supplierops.common.error.InvalidRequestException;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.error.RfqNotSendableException;
+import com.supplierops.common.number.BusinessNumber;
 import com.supplierops.common.pagination.PageResponse;
 import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.CurrentActor;
@@ -30,7 +31,6 @@ import com.supplierops.rfq.domain.Rfq;
 import com.supplierops.rfq.domain.RfqInvitedSupplier;
 import com.supplierops.rfq.domain.RfqInvitedSupplierId;
 import com.supplierops.rfq.domain.RfqLine;
-import com.supplierops.rfq.domain.RfqNumber;
 import com.supplierops.rfq.domain.RfqStatus;
 import com.supplierops.rfq.dto.CreateRfqRequest;
 import com.supplierops.rfq.dto.ReplaceRfqLinesRequest;
@@ -108,7 +108,8 @@ public class RfqService {
         List<Supplier> suppliers = resolveSuppliers(request.suppliers());
         Instant now = Instant.now(clock);
 
-        String number = RfqNumber.format(LocalDate.now(clock).getYear(), rfqRepository.nextNumber());
+        String number = BusinessNumber.format("RFQ", LocalDate.now(clock).getYear(),
+                rfqRepository.nextNumber());
         Rfq rfq = new Rfq(number, request.title().trim(), request.dueDate());
         rfq.changeDescription(textOrNull(request.description()));
         // L'elenco degli invitati non ha un'associazione verso la richiesta di offerta, quindi
