@@ -312,8 +312,10 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M11.5 — Intake nella demo pubblica**, realizzata in locale (M11 è chiusa,
-verificata e pubblicata: commit `faca844`, CI verde): applicazione Spring Boot 4.2.0 su Java 21
+Il progetto è alla **M11 — Smart Offer Intake** (chiusa, verificata e pubblicata: commit `faca844`,
+CI verde); la **M11.5** (intake nella demo pubblica) si è conclusa con il ripiego **«l'intake resta
+dimostrabile in locale»**: il piano gratuito Render Free (512 MB) non regge n8n in modo stabile:
+applicazione Spring Boot 4.2.0 su Java 21
 con PostgreSQL 18, migrazioni Flyway V1–V9, autenticazione JWT con refresh token ruotati e revocabili,
 bootstrap sicuro dell'amministratore, moduli di dominio da fornitori a ordini, consegne, incidenti e
 KPI per fornitore, errori uniformi in Problem Details, health/info pubblici senza dettagli, OpenAPI e
@@ -331,21 +333,23 @@ al modello sta in un solo punto e si può sostituire il provider senza toccare i
 presentazione dell'offerta resta un atto del buyer. La M11 è completa: **336 test** verdi, CI verde sul
 commit `faca844`, e nessun test dipende più dalla shell di chi lancia la build.
 
-La **M11.5** porta l'intake nella demo pubblica senza costi ricorrenti: un form pubblico (n8n ospitato
-su Render Free, con il database di n8n su PostgreSQL gestito su Neon) riceve uno dei cinque PDF di
-esempio, il workflow lo riconosce dalla sua impronta SHA-256 e riusa l'estrazione canonica registrata
-— nel percorso pubblico nessun modello viene chiamato e nessuna chiave arriva al browser — poi valida
-e chiama lo stesso endpoint del percorso locale; l'esito (bozza creata, oppure elenco dei problemi)
-compare nella pagina finale del form. Un PDF diverso dai cinque viene rifiutato senza chiamare
-l'endpoint. I dati dimostrativi si completano con una richiesta di offerta dedicata all'intake
-(`RFQ-2026-000002`, `SENT`, scadenza `31/12/2030`, creata una volta e mai modificata), e i cinque
-campioni hanno validità `31/12/2030` con una guardia automatica fra impronte e allowlist. Il
-`Dockerfile` n8n e il Blueprint `render.yaml` completano il servizio; il deploy dell'istanza n8n e le
-misure di memoria e di risveglio sul piano gratuito Render restano operazioni da fare nel dashboard
-con i propri account (indicazioni nel `README.md`). In locale il flusso completo del form è stato
-verificato su tutti e cinque i campioni, con replay idempotente e rifiuto dei documenti non
-riconosciuti. Se le misure Render non reggeranno, l'intake resterà dimostrabile in locale, con i
-numeri a motivarlo.
+La **M11.5** ha valutato l'intake nella demo pubblica senza costi ricorrenti. Il form n8n (replay
+delle estrazioni canoniche riconosciute dall'impronta SHA-256, stessa validazione, stesso
+normalizzatore, stessa chiamata all'endpoint) ha funzionato durante le prove: bozze create per i
+campioni 01–03, `422` per 04 e 05, replay idempotente, rifiuto dei PDF diversi senza chiamare
+l'endpoint. **La misura sul piano gratuito Render Free (512 MB) però non regge**: n8n è andato in
+`heap out of memory` (`exit 134`) e poi in `SIGKILL` (`exit 137`) anche dopo la pulizia delle
+esecuzioni e la riduzione dei limiti; la dashboard non espone una serie di memoria utilizzabile.
+La conclusione scritta è quindi **«l'intake resta dimostrabile in locale»**, senza piegare
+l'architettura (nessuna estrazione in Spring): `render.yaml` non contiene più il servizio n8n e la
+demo pubblica non espone il form. La demo dell'app su Render e il database Neon dell'app restano
+attivi; il servizio Render n8n e il progetto Neon dedicato a n8n vanno dismessi. Valutate e scartate
+le alternative: VM always-free (Oracle/Google richiedono carta e verifica; GCP addebita l'IPv4
+esterno), n8n Cloud (a pagamento e richiede modifiche al workflow), altri PaaS gratuiti (stessi
+limiti). Restano nel repository il `Dockerfile` n8n, il workflow a due ingressi, l'allowlist
+`n8n/replay/extractions.json`, i cinque campioni con validità `31/12/2030`, la RFQ demo dedicata
+(`RFQ-2026-000002`, `SENT`, creata una volta e mai modificata) e le guardie automatiche; l'intake si
+prova in locale con i comandi del `README.md`.
 
 La M10 aggiunge il deployment e la demo: un `Dockerfile` multi-stage con JRE 21 Temurin, utente non root
 e healthcheck; un `docker compose up` che avvia database e applicazione con un comando, mentre
@@ -365,6 +369,6 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M12 (ricerca globale, senza AI); in parallelo, se si dispone degli account,
-attivare il servizio n8n su Render/Neon e misurarne memoria e risveglio (passi nel `README.md`). Poi
-il frontend React e l'assistente in sola lettura; monitorare la demo e i limiti dei piani gratuiti.**
+**Prossima azione: M12 (ricerca globale, senza AI), poi il frontend React e l'assistente in sola
+lettura; monitorare la demo e i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta
+dimostrabile in locale con i comandi del `README.md`.**
