@@ -3,9 +3,17 @@
 Backend per la gestione del processo di procurement aziendale: fornitori, catalogo prodotti,
 richieste di offerta (RFQ), offerte, ordini d'acquisto con approvazione, consegne e incidenti.
 Progetto portfolio per candidature **Junior Java Backend Developer**: monolite modulare, API REST,
-PostgreSQL, migrazioni versionate e test su database reale.
+PostgreSQL, migrazioni versionate e test su database reale. Dalla M13 ha anche un'**interfaccia
+web** (SPA React/TypeScript/Tailwind) servita dalla stessa origine dell'API.
 
-**Stato attuale: M11 — Smart Offer Intake** (M11.5, 19/12/2026: il form pubblico n8n **non è ospitato** sulla demo pubblica perché il piano gratuito Render da 512 MB non regge n8n in modo stabile; l'intake resta dimostrabile in locale, vedi «Intake di offerte da documento»). L'applicazione espone l'autenticazione JWT
+**Stato attuale: M13 — Interfaccia web, parte 1 (fondamenta e consultazione)** (21/12/2026): una
+SPA React/TypeScript/Tailwind servita dall'applicazione Spring sulla stessa origine, con accesso a
+sessione sicura (refresh token in cookie `HttpOnly`, access token solo in memoria, protezione CSRF),
+ricerca globale «mentre scrivi», anagrafiche di fornitori e prodotti, KPI e fuso delle date di
+business configurabile lato server. Vedi «Interfaccia web». Le richieste di offerta, le offerte, gli
+ordini, le consegne, gli incidenti e la gestione utenti nell'interfaccia arrivano con la parte 2.
+
+Il backend espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
 anagrafiche di dominio (**fornitori** con contatti e **prodotti**), le **richieste di offerta**
 (creazione in bozza con righe e fornitori invitati, invio, chiusura e annullamento, con numero
@@ -117,6 +125,91 @@ e compilare le variabili `sync: false` con la URL JDBC **diretta** di Neon (host
 Render. La connessione diretta serve a Flyway e ai lock di sessione; il pool Hikari è a 3. La demo
 pubblica non configura `SUPPLIEROPS_INTAKE_API_KEY`: l'endpoint di intake resta spento (`503`) e
 l'intake si dimostra in locale (vedi la sezione dedicata).
+
+## Interfaccia web
+
+**Indirizzo della demo:** <https://supplierops-demo.onrender.com> — si apre sulla schermata di
+accesso (`/login`); le credenziali demo sono le stesse della sezione «Demo» (per esempio
+`buyer@demo.supplierops.example` / `Demo-Password-2026!`). Swagger UI resta su
+`/swagger-ui/index.html`. Il primo accesso può richiedere il cold start descritto in «Demo».
+
+**Che cosa si può fare in questa versione** (parte 1: fondamenta e consultazione, in sola lettura):
+
+| Area | Che cosa si trova |
+|---|---|
+| Accesso | login con le credenziali demo, uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
+| Ricerca globale | barra presente in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search` e mostra le cinque sezioni con i totali, «nessun risultato» e gli errori dell'API senza rompere la pagina; la pagina `/search?q=…` mostra gli stessi risultati |
+| Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti |
+| Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio |
+| KPI | elenco per fornitore e dettaglio con numeratore e denominatore; un valore `null` (denominatore zero) si vede come «—», mai come `0`; le date di business si vedono come date (`gg/mm/aaaa`) |
+| Rotta sconosciuta | pagina «non trovata» dentro la struttura dell'applicazione |
+
+Nessuna scrittura di dominio: richieste di offerta, offerte, confronto, selezione, ordini, consegne,
+incidenti e gestione utenti sono la parte 2 dell'interfaccia.
+
+**Sessione del browser.** Il login della pagina usa gli endpoint dedicati
+`/api/v1/auth/web/login`, `/refresh` e `/logout` (più `GET /api/v1/auth/web/csrf` per il bootstrap
+del token CSRF): il **refresh token vive in un cookie `HttpOnly`, `Secure`, `SameSite=Strict`,
+`Path=/api/v1/auth/web`** che il JavaScript non può leggere, mentre l'**access token sta solo in
+memoria** (nessuna scrittura in `localStorage`, `sessionStorage` o cookie). Refresh e logout
+pretendono il **token CSRF a doppio invio**: cookie `XSRF-TOKEN` leggibile dal client e header
+`X-XSRF-TOKEN` con lo stesso valore; senza o con un valore errato rispondono `403
+invalid_csrf_token`. Su un `401` la pagina prova **una sola volta** il refresh (una richiesta sola
+anche con più chiamate scadute insieme, perché la rotazione invalida il refresh precedente); se il
+refresh fallisce si torna al login. Gli endpoint storici `/api/v1/auth/login|refresh|logout` con il
+token nel corpo restano invariati per Swagger e gli altri client.
+
+**Nota CORS.** La pagina è servita dalla **stessa origine** dell'API: non c'è configurazione CORS,
+nessun preflight e nessun cookie cross-site. Se un giorno la pagina andasse su un'altra origine
+servirebbe un'**allowlist esplicita** di origini (mai `*`, credenziali consentite solo per
+quell'origine): oggi non è necessario e non è configurato.
+
+**Fuso delle date di business.** La proprietà `supplierops.business-zone` (variabile
+`SUPPLIEROPS_BUSINESS_ZONE`, default `UTC`) decide il «today» del dominio: scadenze, validità, anno
+dei numeri leggibili e limite predefinito della finestra dei KPI. Un identificatore IANA come
+`Europe/Rome` sposta il giorno di business; un valore sconosciuto ferma l'avvio con un messaggio
+esplicito. La finestra dei KPI resta applicata alle date di approvazione in UTC. La pagina mostra le
+**date di business come sono** e gli **istanti nel fuso locale del browser** (data e ora).
+
+**Sviluppo locale.**
+
+```powershell
+# 1. backend (database con: docker compose up -d postgres)
+$env:SPRING_PROFILES_ACTIVE='dev'   # spegne il flag Secure del cookie per http://localhost
+.\mvnw spring-boot:run
+
+# 2. frontend, in un altro terminale (Node LTS, versione in frontend/.nvmrc)
+cd frontend
+npm ci
+npm run dev
+# http://localhost:5173 — Vite inoltra /api e /actuator verso http://localhost:8080
+```
+
+Il profilo Spring `dev` (o `SUPPLIEROPS_WEB_COOKIE_SECURE=false`) serve perché su `http://localhost`
+alcuni client non rimandano un cookie `Secure`; in produzione l'attributo resta attivo. Senza il
+proxy di Vite, la SPA e l'API devono comunque condividere l'origine: con la stessa origine non
+serve CORS.
+
+**Build e file statici nell'immagine.** Il `Dockerfile` ha una fase Node (`node:24-alpine`) che
+esegue `npm ci` e `npm run build`; il risultato (`frontend/dist`) viene copiato in
+`src/main/resources/spa` prima del package Maven e finisce nel jar. L'applicazione serve la SPA e fa
+da **fallback su `index.html`** per le rotte del browser (`/`, `/login`, `/search`,
+`/suppliers/<id>`, …) **mai** per `/api/**`, `/actuator/**`, `/swagger-ui/**`, `/v3/api-docs/**` o
+per un file mancante: un percorso API sconosciuto resta il `404` nel formato Problem Details
+dell'API. `index.html` non ha cache lunga, gli asset con hash in `/assets/` sì. Non serve Maven per
+il frontend: `npm run build` da solo produce `frontend/dist`.
+
+| Comando (in `frontend/`) | Uso |
+|---|---|
+| `npm ci` | installa le versioni esatte del `package-lock.json` |
+| `npm run dev` | server di sviluppo con proxy verso l'API |
+| `npm run lint` | ESLint (TypeScript, React) |
+| `npm run format:check` / `npm run format` | Prettier |
+| `npm run test` | Vitest + Testing Library (login, ricerca con debounce e minimo 2 caratteri, guardia delle rotte, `null` → «—») |
+| `npm run build` | controllo dei tipi (`tsc --noEmit`) e build Vite in `dist/` |
+
+La CI ha due job: `build` (Maven, `./mvnw -B verify`) e `frontend` (`npm ci`, lint, formato, test,
+build con Node fissato da `frontend/.nvmrc`).
 
 ## Intake di offerte da documento (estensione facoltativa)
 
@@ -304,17 +397,21 @@ a mano (per esempio da Swagger UI: lo schema `bearer` non gli si applica, la sua
 - Java 21, Spring Boot 4.2.0 (Web MVC, Data JPA/Hibernate, Flyway, Actuator)
 - Spring Security 7 come resource server JWT (HS256) + Bean Validation
 - PostgreSQL 18 in Docker Compose; lo schema è gestito solo da Flyway (`ddl-auto=validate`)
-- Docker multi-stage (JRE 21 Temurin, utente non root, healthcheck) e Docker Compose
+- Docker multi-stage (fase Node per la SPA, JRE 21 Temurin, utente non root, healthcheck) e Docker Compose
 - Demo pubblica attiva su Render (container) con PostgreSQL 18 gestito su Neon
 - OpenAPI 3 / Swagger UI con springdoc 3.2.1, schema `bearer` documentato
 - Maven Wrapper (`mvnw`): non serve Maven installato
 - JUnit 5 + Mockito + Testcontainers su PostgreSQL reale (nessun H2), GitHub Actions per la CI
+- Frontend in `frontend/`: Vite, React, TypeScript, Tailwind CSS, React Router, TanStack Query,
+  react-hook-form; ESLint + Prettier; Vitest + Testing Library (nessuna libreria di componenti pesante)
 
 ## Prerequisiti
 
 - JDK 21 (`JAVA_HOME` impostato oppure `java` nel `PATH`; verificato con 21.0.10)
 - Docker Desktop in esecuzione (serve per il database locale **e** per i test d'integrazione)
 - Nessuna installazione di Maven: il wrapper scarica Maven 3.9.16 la prima volta
+- Node.js LTS (versione in `frontend/.nvmrc`, 24; `engines` richiede ≥ 22.12) con npm, per
+  sviluppare o costruire l'interfaccia; non serve per usare l'API né per la build Maven
 
 ## Avvio locale
 
@@ -329,6 +426,8 @@ docker compose ps                # attendere lo stato "healthy"
 
 # 3. verifica
 Invoke-RestMethod http://localhost:8080/actuator/health
+# interfaccia web (SPA servita dalla stessa origine; l'immagine la costruisce nella fase Node)
+#   http://localhost:8080/login
 # documentazione interattiva
 #   http://localhost:8080/swagger-ui/index.html
 #   http://localhost:8080/v3/api-docs
@@ -383,6 +482,9 @@ Nessuna credenziale è presente nel repository.
 | `DB_POOL_MAX_SIZE` | connessioni massime Hikari | `5`; nel Blueprint Render `3` |
 | `DB_POOL_MIN_IDLE` | connessioni minime inattive | `1` |
 | `SUPPLIEROPS_TRUST_FORWARDED_FOR` | legge `X-Forwarded-For` per l'IP del rate limit | `false`; su Render `true` |
+| `SUPPLIEROPS_BUSINESS_ZONE` | fuso delle date di business (`supplierops.business-zone`): scadenze, validità, anno dei numeri, finestra predefinita dei KPI | `UTC`; identificatore IANA, per esempio `Europe/Rome` |
+| `SUPPLIEROPS_WEB_COOKIE_SECURE` | attributo `Secure` sul cookie del refresh della SPA | `true`; il profilo Spring `dev` lo spegne per lo sviluppo su `http://localhost` |
+| `SPRING_PROFILES_ACTIVE` | profilo Spring; `dev` include `application-dev.yml` (cookie senza `Secure`) | vuoto (profilo di default) |
 | `SUPPLIEROPS_TRUSTED_PROXY_COUNT` | numero di proxy fidati davanti all'app | `1` |
 | `PORT` | porta di ascolto dell'applicazione | `8080`; Render la imposta |
 
@@ -572,6 +674,10 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `POST /api/v1/auth/login` | pubblico | 401 indistinguibile per password errata, email inesistente o utente disattivato; **429** (`too_many_attempts`, `Retry-After`) oltre 10 tentativi in 5 minuti per coppia IP+email |
 | `POST /api/v1/auth/refresh` | pubblico | rotazione; un token già usato revoca l'intera sessione |
 | `POST /api/v1/auth/logout` | pubblico (con refresh token) | `204`, revoca la sessione |
+| `POST /api/v1/auth/web/login` | pubblico | sessione del browser: `200` con il solo `accessToken` nel corpo e `Set-Cookie` `supplierops_refresh` (`HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/v1/auth/web`) più il cookie CSRF `XSRF-TOKEN`; rate limit del login condiviso con `/api/v1/auth/login` |
+| `POST /api/v1/auth/web/refresh` | cookie di sessione + CSRF | ruota il refresh nel cookie e restituisce un nuovo `accessToken`; senza o con CSRF errato → `403 invalid_csrf_token`; senza cookie → `401 invalid_refresh_token` |
+| `POST /api/v1/auth/web/logout` | cookie di sessione + CSRF | `204`: revoca la famiglia, cancella i cookie di sessione e CSRF |
+| `GET /api/v1/auth/web/csrf` | pubblico | `204` con il cookie `XSRF-TOKEN` leggibile dal client (bootstrap dopo un ricaricamento) |
 | `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
 | `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca le sessioni |
 | `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | elenco con `q` (email, nome) e ordinamento in whitelist; niente reset password né cancellazione. Un admin non può disattivare se stesso (`409 self_deactivation_forbidden`) né lasciare il sistema senza admin attivi, disattivandolo o togliendogli il ruolo (`409 last_admin_protected`) |
@@ -665,7 +771,7 @@ errori.
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**370 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**390 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati, il formato condiviso dei numeri di RFQ e
 ordini e la traduzione in `ProblemDetail` dei conflitti di versione e del doppio ordine,
@@ -714,13 +820,30 @@ Hibernate (10 con tutte le sezioni, 2 con `types=rfqs`, 4 con due sezioni). Le *
 sono coperte da test propri: regole dell'amministratore (auto-disattivazione, ultimo admin, due
 disattivazioni simultanee che non lasciano zero admin attivi), filtro `q` sugli utenti (maiuscole,
 jolly letterali, paginazione, `403` per i non amministratori), conflitto di versione e corsa fra due
-creazioni dello stesso ordine. Il **workflow n8n** non è un requisito:
+creazioni dello stesso ordine. L'**interfaccia web** ha i test propri sul backend: sessione web
+(`WebAuthApiTest`: cookie `HttpOnly`/`Secure`/`SameSite=Strict`/`Path`, refresh token mai nel corpo,
+rotazione, CSRF mancante o errato → `403`, logout `204` con cookie scartati e famiglia revocata,
+login storico invariato), fallback della SPA (`SpaFallbackApiTest`: `/`, `/login`, `/search`,
+`/suppliers/<id>` → `index.html`; `/api/v1/unknown` resta il `404` Problem Details; Swagger UI e
+actuator invariati; asset mancante non catturato) e fuso delle date di business
+(`BusinessClockTest` e `ReportServiceBusinessZoneTest` con orologio fissato: lo stesso istante in
+`Pacific/Kiritimati` sposta il «today» di un giorno). Il **workflow n8n** non è un requisito:
 non entra in CI e la suite non lo esegue. I test che ragionano sulle scadenze usano la data **UTC**
 dell'applicazione, non quella del fuso locale: la suite resta verde anche fra mezzanotte e l'una.
 La build dà lo stesso esito su ogni macchina: i valori che decidono l'esito dei test sono fissati
 nella configurazione di Surefire (`systemPropertyVariables`), che nessuna variabile d'ambiente del
 termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 `.\mvnw -B test`.
+
+**Test del frontend** (in `frontend/`): `npm run test` esegue **22 test** con Vitest e Testing
+Library su jsdom: login (chiamata con le credenziali, errore `ProblemDetail` con codice, campi
+vuoti), ricerca globale (nessuna chiamata sotto i 2 caratteri, attesa di battitura con una sola
+chiamata, sezioni e totali, «nessun risultato», errore dell'API che non rompe la pagina), guardia
+delle rotte (`RequireAuth`: anonimo → login, autenticato → pagina, sessione in caricamento),
+formattazione (valore `null` → «—» mai `0`, date di business senza conversione di fuso, istanti
+locali) e client HTTP (refresh single-flight su chiamate parallele, `ProblemDetail` → errore con
+codice, token solo in memoria senza scritture in storage). `npm run lint` e `npm run format:check`
+restano puliti.
 
 ## Struttura
 
@@ -752,19 +875,30 @@ src/main/resources
   db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
   db/migration/V9__offer_intake.sql  provenienza dell'offerta e chiave di idempotenza dell'intake
 src/test/java/com/supplierops         unit test e test API/Testcontainers
+src/main/resources/spa/             SPA costruita (creata dalla fase Node dell'immagine, non versionata)
+frontend/                             SPA React/TypeScript/Tailwind
+  src/api/                            tipi dei DTO, client HTTP (token in memoria, refresh single-flight,
+                                      CSRF), chiamate agli endpoint
+  src/auth/                           contesto di sessione, ricostruzione dal cookie, guardia delle rotte
+  src/components/                     shell con ricerca globale, risultati, paginazione, errori ProblemDetail
+  src/pages/                          login, panoramica, ricerca, fornitori, prodotti, KPI, non trovata
+  src/lib/                            formattazione (date di business e istanti, "—" per i null), debounce
+  src/test/                           setup di Vitest + Testing Library
+  .nvmrc, package.json, package-lock.json, vite.config.ts, tsconfig.json
+  eslint.config.js, .prettierrc.json
 n8n/workflows/smart-offer-intake.json  workflow n8n esportato (due ingressi, senza credenziali)
 n8n/prompts/extraction.md           prompt canonico dell'estrazione
 n8n/schema/extraction-result.schema.json schema JSON della risposta del modello
 n8n/replay/extractions.json         estrazioni canoniche registrate (allowlist per impronta SHA-256)
 n8n/samples/                        cinque PDF sintetici con layout diversi e il generatore
 n8n/Dockerfile                      immagine n8n della demo pubblica (n8n/ in /files)
-Dockerfile                          immagine multi-stage (JRE 21 Temurin, non root, healthcheck)
-.dockerignore                       contesto di build senza segreti, docs e target
+Dockerfile                          immagine multi-stage (fase Node per la SPA, JRE 21 Temurin, non root, healthcheck)
+.dockerignore                       contesto di build senza segreti, docs, target e node_modules
 compose.yaml                        PostgreSQL 18 + applicazione + volume + healthcheck
 render.yaml                         Blueprint Render (container + variabili, nessun segreto)
 scripts/smoke-test.ps1              smoke test PowerShell (health, login, chiamata protetta, KPI)
 scripts/smoke-test.sh               smoke test bash equivalente
-.github/workflows/ci.yml            build e test su push e pull request
+.github/workflows/ci.yml            build e test Maven + job frontend (install, lint, formato, test, build)
 ```
 
 Ogni modulo ha i sottopackage `web`, `service`, `repository`, `domain`, `dto` e non accede ai
@@ -799,8 +933,11 @@ codice e disponibile su `/v3/api-docs`.
   Neon; il database free ha limiti di spazio, connessioni e ore di calcolo. I dati sono finti e il
   database è usa-e-getta. Le credenziali demo sono pubbliche per scelta: non proteggono dati reali e
   chiunque può modificare i dati della demo.
-- **Immagine e primo build.** L'immagine è di circa 706 MB e il primo build scarica Maven e le
-  dipendenze; su Render la cache Maven non esiste al primo deploy, quindi la prima build è più lenta.
+- **Immagine e primo build.** Il primo build scarica Maven, le dipendenze e (dalla M13) i pacchetti
+  npm della SPA: la fase Node allunga la build e ingrandisce leggermente l'immagine, che ora contiene
+  anche il bundle della pagina. Su Render la cache Maven non esiste al primo deploy, quindi la prima
+  build è più lenta. I file statici sono serviti dal jar (`classpath:/spa/`): in locale, senza
+  costruire il frontend, `/` risponde `404` finché la cartella non esiste.
 - **Pulizia dei refresh token.** Il job giornaliero elimina i token scaduti o revocati da più di 30
   giorni. È l'unica cancellazione fisica del progetto: riguarda dati di sicurezza, non documenti di
   business.
@@ -822,6 +959,26 @@ codice e disponibile su `/v3/api-docs`.
   orchestrato e provato in locale; **non gira in CI** e nessun test dipende da n8n o da un modello.
   Si lavora solo su **PDF sintetici**: nessun documento reale va inviato a un provider esterno senza
   una valutazione di privacy, costi e trattamento dati.
-- **Fuori dalla v1.** CORS/CSRF definitivi per una SPA, cookie HttpOnly per il refresh, resi e note
-  di credito, riapertura di una RFQ chiusa, ruolo operativo dell'ADMIN e frontend sono nelle
-  milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).
+- **Interfaccia web: solo consultazione.** La SPA di questa versione legge fornitori, prodotti e
+  KPI e cerca in tutte le sezioni; non crea né modifica nulla. Richieste di offerta, offerte,
+  confronto, selezione, ordini, consegne, incidenti e gestione utenti nell'interfaccia arrivano
+  nella parte 2. La ricerca mostra richieste, ordini e incidenti come voci leggibili ma non
+  cliccabili finché quelle schermate non esistono.
+- **Cookie `Secure` e sviluppo locale.** In produzione il cookie del refresh è `Secure`; su
+  `http://localhost` alcuni client HTTP non lo rimandano, quindi esiste il profilo Spring `dev`
+  (o `SUPPLIEROPS_WEB_COOKIE_SECURE=false`). `SameSite=Strict` significa che il cookie non
+  accompagna navigazioni che arrivano da altri siti: con la SPA sulla stessa origine va bene, ma è
+  il motivo per cui la pagina non funzionerebbe servita da un altro dominio senza cambiare politica.
+- **Fuso delle date di business.** Il fuso configurabile decide il «today» del dominio e il limite
+  predefinito della finestra dei KPI; la finestra resta applicata alle date di approvazione in UTC,
+  come sempre, e gli istanti di audit restano UTC. La pagina mostra le date di business così come
+  arrivano e converte gli istanti nel fuso locale del browser: due browser in fusi diversi vedono
+  orari locali diversi per lo stesso istante.
+- **Sessione web e logout.** L'access token vive in memoria e non è revocabile prima della sua
+  scadenza (15 minuti), come per l'API; il logout revoca il refresh e cancella i cookie. Il token
+  CSRF non ruota a ogni refresh: resta lo stesso finché il cookie esiste (viene emesso a login e
+  refresh, scartato al logout).
+- **Fuori dalla v1.** Resi e note di credito, riapertura di una RFQ chiusa, ruolo operativo
+  dell'ADMIN, test end-to-end nel browser, PWA, multilingua e librerie di componenti pesanti non
+  fanno parte di questa versione; la parte 2 dell'interfaccia e l'assistente in sola lettura sono
+  le milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).

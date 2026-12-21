@@ -27,6 +27,9 @@ public enum ApiErrorCode {
     /** Autenticato ma senza il ruolo necessario (generato dai filtri di sicurezza). */
     ACCESS_DENIED("access_denied"),
 
+    /** Token CSRF assente o diverso dal cookie: il refresh o il logout web vengono rifiutati. */
+    INVALID_CSRF_TOKEN("invalid_csrf_token"),
+
     /** Risorsa inesistente o percorso non mappato. */
     NOT_FOUND("not_found"),
 

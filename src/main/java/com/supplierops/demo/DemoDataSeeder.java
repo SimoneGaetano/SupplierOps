@@ -30,6 +30,7 @@ import com.supplierops.catalog.dto.ProductResponse;
 import com.supplierops.catalog.repository.ProductRepository;
 import com.supplierops.catalog.service.ProductService;
 import com.supplierops.common.security.CurrentActor;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.delivery.domain.Delivery;
 import com.supplierops.delivery.dto.CreateDeliveryRequest;
 import com.supplierops.delivery.dto.DeliveryDetailResponse;
@@ -155,6 +156,7 @@ public class DemoDataSeeder implements ApplicationRunner {
 
     private final DemoSeedProperties properties;
     private final Clock clock;
+    private final BusinessClock businessClock;
 
     public DemoDataSeeder(UserService userService,
                           SupplierService supplierService,
@@ -173,7 +175,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                           DeliveryRepository deliveryRepository,
                           IncidentRepository incidentRepository,
                           DemoSeedProperties properties,
-                          Clock clock) {
+                          Clock clock,
+                          BusinessClock businessClock) {
         this.userService = userService;
         this.supplierService = supplierService;
         this.productService = productService;
@@ -192,6 +195,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         this.incidentRepository = incidentRepository;
         this.properties = properties;
         this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     @Override
@@ -581,7 +585,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     }
 
     private LocalDate today() {
-        return LocalDate.now(clock);
+        return businessClock.today();
     }
 
     private static CurrentActor actor(UUID id, UserRole... roles) {

@@ -3,6 +3,12 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+# Frontend: dipendenze, artefatti di build e copia locale della SPA nel classpath
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+src/main/resources/spa/
+
 # Configurazione locale e segreti (.env non entra mai nel repository)
 .env
 .env.*

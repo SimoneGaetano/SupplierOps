@@ -8,6 +8,7 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,19 +28,23 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Applica {@link LoginAttemptLimiter} alla sola {@code POST /api/v1/auth/login}.
+ * Applica {@link LoginAttemptLimiter} alla {@code POST /api/v1/auth/login} e al login web
+ * ({@code POST /api/v1/auth/web/login}).
  *
- * <p>Il filtro sta nella catena di sicurezza, davanti all'autenticazione. Per conoscere l'email
- * deve leggere il corpo della richiesta, che il controller dovrà leggere di nuovo: il corpo viene
- * quindi copiato in memoria e la richiesta proseguire nella catena con un wrapper che lo rende
- * rileggibile. Il filtro non registra mai la password.</p>
+ * <p>I due ingressi condividono lo stesso contatore per coppia IP+email: sono lo stesso tentativo
+ * di indovinare una password. Il filtro sta nella catena di sicurezza, davanti
+ * all'autenticazione. Per conoscere l'email deve leggere il corpo della richiesta, che il
+ * controller dovrà leggere di nuovo: il corpo viene quindi copiato in memoria e la richiesta
+ * proseguire nella catena con un wrapper che lo rende rileggibile. Il filtro non registra mai la
+ * password.</p>
  *
  * <p>La risposta di blocco è un {@code ProblemDetail} con codice stabile e header
  * {@code Retry-After} in secondi, come previsto per un 429.</p>
  */
 public class LoginRateLimitFilter extends OncePerRequestFilter {
 
-    private static final String LOGIN_PATH = "/api/v1/auth/login";
+    private static final Set<String> LOGIN_PATHS =
+            Set.of("/api/v1/auth/login", "/api/v1/auth/web/login");
 
     private final LoginAttemptLimiter limiter;
     private final ProblemResponseWriter responseWriter;
@@ -57,7 +62,7 @@ public class LoginRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI().substring(request.getContextPath().length());
-        return !("POST".equalsIgnoreCase(request.getMethod()) && LOGIN_PATH.equals(path));
+        return !("POST".equalsIgnoreCase(request.getMethod()) && LOGIN_PATHS.contains(path));
     }
 
     @Override

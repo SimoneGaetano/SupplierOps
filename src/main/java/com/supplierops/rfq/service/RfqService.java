@@ -2,7 +2,6 @@ package com.supplierops.rfq.service;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +26,7 @@ import com.supplierops.common.pagination.PageResponse;
 import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.CurrentActor;
 import com.supplierops.common.security.RecordScope;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.rfq.domain.Rfq;
 import com.supplierops.rfq.domain.RfqInvitedSupplier;
 import com.supplierops.rfq.domain.RfqInvitedSupplierId;
@@ -78,6 +78,7 @@ public class RfqService {
     private final SupplierService supplierService;
     private final RfqMapper mapper;
     private final Clock clock;
+    private final BusinessClock businessClock;
 
     public RfqService(RfqRepository rfqRepository,
                       RfqLineRepository lineRepository,
@@ -85,7 +86,8 @@ public class RfqService {
                       ProductService productService,
                       SupplierService supplierService,
                       RfqMapper mapper,
-                      Clock clock) {
+                      Clock clock,
+                      BusinessClock businessClock) {
         this.rfqRepository = rfqRepository;
         this.lineRepository = lineRepository;
         this.invitedSupplierRepository = invitedSupplierRepository;
@@ -93,6 +95,7 @@ public class RfqService {
         this.supplierService = supplierService;
         this.mapper = mapper;
         this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     /**
@@ -108,7 +111,7 @@ public class RfqService {
         List<Supplier> suppliers = resolveSuppliers(request.suppliers());
         Instant now = Instant.now(clock);
 
-        String number = BusinessNumber.format("RFQ", LocalDate.now(clock).getYear(),
+        String number = BusinessNumber.format("RFQ", businessClock.currentYear(),
                 rfqRepository.nextNumber());
         Rfq rfq = new Rfq(number, request.title().trim(), request.dueDate());
         rfq.changeDescription(textOrNull(request.description()));
@@ -214,7 +217,7 @@ public class RfqService {
             }
         }
 
-        rfq.send(LocalDate.now(clock), Instant.now(clock));
+        rfq.send(businessClock.today(), Instant.now(clock));
         return detail(rfq);
     }
 

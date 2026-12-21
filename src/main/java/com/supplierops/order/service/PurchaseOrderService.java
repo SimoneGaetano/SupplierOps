@@ -3,7 +3,6 @@ package com.supplierops.order.service;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +24,7 @@ import com.supplierops.common.pagination.PageResponse;
 import com.supplierops.common.search.SearchTerm;
 import com.supplierops.common.security.CurrentActor;
 import com.supplierops.common.security.RecordScope;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.offer.domain.Offer;
 import com.supplierops.offer.domain.OfferLine;
 import com.supplierops.offer.domain.OfferStatus;
@@ -70,19 +70,22 @@ public class PurchaseOrderService {
     private final DeliveryLookup deliveryLookup;
     private final OrderMapper mapper;
     private final Clock clock;
+    private final BusinessClock businessClock;
 
     public PurchaseOrderService(PurchaseOrderRepository orderRepository,
                                 PurchaseOrderLineRepository lineRepository,
                                 OfferService offerService,
                                 DeliveryLookup deliveryLookup,
                                 OrderMapper mapper,
-                                Clock clock) {
+                                Clock clock,
+                                BusinessClock businessClock) {
         this.orderRepository = orderRepository;
         this.lineRepository = lineRepository;
         this.offerService = offerService;
         this.deliveryLookup = deliveryLookup;
         this.mapper = mapper;
         this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     /**
@@ -111,7 +114,7 @@ public class PurchaseOrderService {
                 .toList();
         BigDecimal subtotal = MoneyAmounts.documentTotal(lineTotals);
 
-        String number = BusinessNumber.format("PO", LocalDate.now(clock).getYear(),
+        String number = BusinessNumber.format("PO", businessClock.currentYear(),
                 orderRepository.nextNumber());
         PurchaseOrder order = new PurchaseOrder(number, offer, offer.getRfq(), offer.getSupplier(),
                 offer.getCurrency(), subtotal);

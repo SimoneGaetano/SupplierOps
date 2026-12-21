@@ -62,12 +62,13 @@ public abstract class AbstractApiIntegrationTest {
     /**
      * "Oggi" secondo l'orologio dell'<strong>applicazione</strong>, non della macchina.
      *
-     * <p>L'applicazione legge le date di calendario con {@code LocalDate.now(clock)} e il suo
-     * {@code Clock} è {@code Clock.systemUTC()}: il suo "oggi" è la data UTC. Un test che prendesse
-     * la data dal fuso locale invece che dall'orologio dell'applicazione ragionerebbe su un giorno
-     * diverso per tutta la finestra in cui i due fusi non coincidono — in Italia fra mezzanotte e le
-     * una — e vedrebbe "ieri" dove il server vede "oggi". La costante è una sola per tutte le classi
-     * di test: così i documenti dei test e le scadenze del server parlano della stessa data.</p>
+     * <p>L'applicazione legge le date di calendario con {@code BusinessClock}, che di default usa
+     * {@code UTC} ({@code supplierops.business-zone}): il suo "oggi" è la data UTC. Un test che
+     * prendesse la data dal fuso locale invece che dall'orologio dell'applicazione ragionerebbe su
+     * un giorno diverso per tutta la finestra in cui i due fusi non coincidono — in Italia fra
+     * mezzanotte e le una — e vedrebbe "ieri" dove il server vede "oggi". La costante è una sola per
+     * tutte le classi di test: così i documenti dei test e le scadenze del server parlano della
+     * stessa data.</p>
      */
     protected static final LocalDate TODAY = LocalDate.now(Clock.systemUTC());
 

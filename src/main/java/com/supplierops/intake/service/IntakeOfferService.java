@@ -1,7 +1,6 @@
 package com.supplierops.intake.service;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.supplierops.common.error.ApiFieldError;
 import com.supplierops.common.error.IdempotencyKeyReusedException;
 import com.supplierops.common.error.IntakeValidationException;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.intake.dto.IntakeOfferRequest;
 import com.supplierops.intake.dto.IntakeOfferRequest.IntakeOfferLine;
 import com.supplierops.intake.dto.IntakeOfferResponse;
@@ -74,18 +74,18 @@ public class IntakeOfferService {
     private final OfferService offerService;
     private final RfqService rfqService;
     private final SupplierService supplierService;
-    private final Clock clock;
+    private final BusinessClock businessClock;
 
     public IntakeOfferService(IntakeOfferParser parser,
                               OfferService offerService,
                               RfqService rfqService,
                               SupplierService supplierService,
-                              Clock clock) {
+                              BusinessClock businessClock) {
         this.parser = parser;
         this.offerService = offerService;
         this.rfqService = rfqService;
         this.supplierService = supplierService;
-        this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     /**
@@ -108,7 +108,7 @@ public class IntakeOfferService {
             return replayOf(request, existing.get());
         }
 
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = businessClock.today();
         Rfq rfq = rfqService.findByNumber(request.rfqNumber()).orElse(null);
         Supplier supplier = supplierService.findByVatNumber(request.supplierVatNumber()).orElse(null);
         Map<String, RfqLine> rfqLinesBySku = validate(request, rfq, supplier, today, problems);

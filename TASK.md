@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.7  
+**Versione:** 2.9  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -273,8 +273,9 @@ Ogni milestone viene pianificata quando è il momento di realizzarla, sulla base
 - **M11.5 — Intake nella demo pubblica (facoltativo):** rendere il processo provabile dalla demo pubblica senza costi ricorrenti. Si valuta n8n ospitato su un servizio gratuito misurando persistenza, risorse, cold start e limiti; l'attivazione pubblica non passa da strumenti che richiedono permessi di scrittura sul repository; chiavi AI e chiave d'intake non arrivano mai al browser; l'architettura non si piega a un piano gratuito (se nessuna opzione gratuita regge, l'intake resta dimostrabile in locale). **Conclusa il 19/12/2026 con il ripiego: l'intake resta dimostrabile in locale** (un piano gratuito da 512 MB non regge n8n in modo stabile).
 - **M12 — Ricerca globale (senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
 - **M12.5 — Rifiniture backend:** piccoli debiti chiusi in blocco prima della UI, senza funzionalità nuove: regole dell'amministratore (niente auto-disattivazione né disattivazione dell'ultimo admin attivo), filtro di ricerca sull'elenco utenti, codici d'errore dedicati (conflitto di versione dell'offerta, vincolo di unicità fra ordine e offerta), generalizzazione del formato dei numeri leggibili, normalizzazione dello SKU.
-- **M13 — Frontend React/TypeScript/Tailwind:** estensione successiva separata, dopo il backend verificato; include la ricerca "mentre scrivi", CORS/CSRF definitivi e il fuso delle date di business; prepara il terreno all'assistente.
-- **Assistente in sola lettura (facoltativo, dopo M13):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10). Il disegno — confini, formato delle fonti, domande d'oro e casi di rifiuto — si fissa subito dopo M12.
+- **M13 — Frontend React/TypeScript/Tailwind (parte 1, fondamenta e consultazione):** applicazione servita dalla stessa origine dell'API; accesso con sessione nel cookie `HttpOnly` (access token solo in memoria) e protezione CSRF; layout, ricerca globale "mentre scrivi", anagrafiche di fornitori e prodotti, KPI. Include il fuso delle date di business configurabile lato server; il CORS non è necessario con la stessa origine.
+- **M14 — Frontend (parte 2, flussi transazionali):** richieste di offerta, offerte e confronto, selezione, ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori.
+- **Assistente in sola lettura (facoltativo, dopo M14):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10). Il disegno — confini, formato delle fonti, domande d'oro e casi di rifiuto — si fissa subito dopo M12.
 - **Gestione documentale:** estensione successiva separata, soltanto se emerge un bisogno concreto.
 
 ### Criteri di uscita di M0
@@ -313,7 +314,15 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M12.5 eseguita** (rifiniture backend: niente auto-disattivazione dell'admin né
+Il progetto è alla **M13 eseguita** (interfaccia web, parte 1: SPA React/TypeScript/Tailwind
+servita dalla stessa origine dell'API, sessione con refresh in cookie `HttpOnly` + `Secure` +
+`SameSite=Strict` e CSRF a doppio invio, access token solo in memoria, ricerca globale «mentre
+scrivi», anagrafiche di fornitori e prodotti, KPI con i valori `null` mostrati come «—», fuso delle
+date di business configurabile con `supplierops.business-zone`; nessuna migrazione, `V9` resta
+l'ultima, nessuna dipendenza nuova nel `pom`, nessun CORS; **390 test** del backend in locale più
+**22 test** del frontend con Vitest e Testing Library, job CI `frontend` accanto a Maven).
+
+Prima: la **M12.5** ha eseguito le rifiniture backend (niente auto-disattivazione dell'admin né
 sistema senza amministratori attivi, filtro `q` sull'elenco utenti, codici `version_conflict` e
 `order_already_exists`, numeri leggibili in una sola classe, SKU salvato in maiuscolo; nessuna
 funzionalità nuova, nessuna migrazione; **370 test** verdi in locale, CI da verificare al primo push).
@@ -329,7 +338,7 @@ dettagli, OpenAPI e Swagger UI attivi di default con interruttore, rate limit de
 periodica dei refresh token scaduti. La suite di test (unitaria, API su PostgreSQL reale, end-to-end e
 di concorrenza) è verde con **370 test**.
 
-La **M12.5** chiude in blocco i piccoli debiti rimandati dalle milestone precedenti, senza
+La **M12.5** ha chiuso in blocco i piccoli debiti rimandati dalle milestone precedenti, senza
 funzionalità nuove. Un amministratore non può più disattivare il proprio account
 (`409 self_deactivation_forbidden`) e nessuna operazione — disattivazione o rimozione del ruolo
 `ADMIN` — può lasciare il sistema senza amministratori attivi (`409 last_admin_protected`), nemmeno
@@ -401,7 +410,8 @@ aperto) e lo smoke test pubblico è ancora verde.
 
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
-**Prossima azione: M13 — Frontend React/TypeScript/Tailwind** (ricerca «mentre scrivi», CORS/CSRF
-definitivi, fuso delle date di business), poi l'assistente in sola lettura con il disegno già fissato;
-monitorare la demo e i limiti dei piani gratuiti. L'intake pubblico non è ospitato: resta dimostrabile
-in locale con i comandi del `README.md`.
+**Prossima azione: M14 — Frontend, parte 2** (richieste di offerta, offerte e confronto, selezione,
+ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori), poi
+l'assistente in sola lettura con il disegno già fissato; monitorare la demo e i limiti dei piani
+gratuiti. L'intake pubblico non è ospitato: resta dimostrabile in locale con i comandi del
+`README.md`.

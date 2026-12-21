@@ -1,6 +1,5 @@
 package com.supplierops.report.service;
 
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -19,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.supplierops.common.error.InvalidRequestException;
 import com.supplierops.common.error.ResourceNotFoundException;
 import com.supplierops.common.pagination.PageResponse;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.incident.domain.IncidentType;
 import com.supplierops.report.dto.SupplierReportDetailResponse;
 import com.supplierops.report.dto.SupplierReportResponse;
@@ -47,12 +47,13 @@ public class ReportService {
 
     private final ReportRepository reportRepository;
     private final ReportMapper mapper;
-    private final Clock clock;
+    private final BusinessClock businessClock;
 
-    public ReportService(ReportRepository reportRepository, ReportMapper mapper, Clock clock) {
+    public ReportService(ReportRepository reportRepository, ReportMapper mapper,
+                         BusinessClock businessClock) {
         this.reportRepository = reportRepository;
         this.mapper = mapper;
-        this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     /** Elenco paginato dei fornitori con almeno un ordine approvato nella finestra. */
@@ -130,7 +131,10 @@ public class ReportService {
      * è inclusa per intero senza dover convertire il fuso di ogni riga nella query.</p>
      */
     private Window window(LocalDate from, LocalDate to) {
-        LocalDate today = LocalDate.now(clock);
+        // Il limite predefinito è il "today" del dominio, nel fuso delle date di business. La
+        // conversione ai due istanti resta in UTC come prima: la finestra si applica a
+        // approved_at, che è un istante, e il contratto del report non cambia.
+        LocalDate today = businessClock.today();
         LocalDate resolvedTo = to == null ? today : to;
         LocalDate resolvedFrom =
                 from == null ? resolvedTo.minusDays(DEFAULT_WINDOW_DAYS - 1L) : from;

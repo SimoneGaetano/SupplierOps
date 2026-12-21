@@ -32,6 +32,7 @@ import com.supplierops.common.error.SupplierNotInvitedException;
 import com.supplierops.common.money.MoneyAmounts;
 import com.supplierops.common.security.CurrentActor;
 import com.supplierops.common.security.RecordScope;
+import com.supplierops.common.time.BusinessClock;
 import com.supplierops.offer.domain.Offer;
 import com.supplierops.offer.domain.OfferLine;
 import com.supplierops.offer.domain.OfferStatus;
@@ -90,6 +91,7 @@ public class OfferService {
     private final OfferMapper mapper;
     private final OfferProperties properties;
     private final Clock clock;
+    private final BusinessClock businessClock;
 
     public OfferService(OfferRepository offerRepository,
                         OfferLineRepository offerLineRepository,
@@ -97,7 +99,8 @@ public class OfferService {
                         SupplierService supplierService,
                         OfferMapper mapper,
                         OfferProperties properties,
-                        Clock clock) {
+                        Clock clock,
+                        BusinessClock businessClock) {
         this.offerRepository = offerRepository;
         this.offerLineRepository = offerLineRepository;
         this.rfqService = rfqService;
@@ -105,6 +108,7 @@ public class OfferService {
         this.mapper = mapper;
         this.properties = properties;
         this.clock = clock;
+        this.businessClock = businessClock;
     }
 
     /**
@@ -117,7 +121,7 @@ public class OfferService {
     @Transactional
     public OfferDetailResponse create(UUID rfqId, CreateOfferRequest request, CurrentActor actor) {
         Rfq rfq = rfqService.requireForActor(rfqId, actor);
-        requireAcceptsOffers(rfq, LocalDate.now(clock));
+        requireAcceptsOffers(rfq, businessClock.today());
 
         Supplier supplier = supplierService.getById(request.supplierId());
         if (!rfqService.isInvited(rfqId, supplier.getId())) {
@@ -146,7 +150,7 @@ public class OfferService {
     @Transactional(readOnly = true)
     public List<OfferSummaryResponse> list(UUID rfqId, CurrentActor actor) {
         rfqService.requireForActor(rfqId, actor);
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = businessClock.today();
         List<Offer> offers = offerRepository.findByRfqIdWithSupplier(rfqId);
         Map<UUID, BigDecimal> totals = totalsByOffer(offers, linesByOffer(offers));
         return offers.stream()
@@ -212,7 +216,7 @@ public class OfferService {
     public OfferDetailResponse createFromIntake(Rfq rfq, Supplier supplier, String intakeReference,
                                                 String currency, LocalDate validUntil, String note,
                                                 List<OfferLineRequest> lines) {
-        requireAcceptsOffers(rfq, LocalDate.now(clock));
+        requireAcceptsOffers(rfq, businessClock.today());
         if (!rfqService.isInvited(rfq.getId(), supplier.getId())) {
             throw new SupplierNotInvitedException(supplier.getName(), rfq.getNumber());
         }
@@ -267,7 +271,7 @@ public class OfferService {
     public OfferDetailResponse submit(UUID offerId, CurrentActor actor) {
         Offer offer = findForActor(offerId, actor);
         Rfq rfq = offer.getRfq();
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = businessClock.today();
         offer.requireTransitionTo(OfferStatus.SUBMITTED);
 
         requireCompleteCoverage(offer, rfqService.linesOf(rfq.getId()),
@@ -326,7 +330,7 @@ public class OfferService {
 
         requireCompleteCoverage(selected, rfqService.linesOf(rfqId),
                 offerLineRepository.findDetailedByOfferId(offerId));
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = businessClock.today();
         selected.requireNotExpired(today);
         if (!selected.getSupplier().isActive()) {
             throw new InactiveSupplierException(selected.getSupplier().getName(),
@@ -362,7 +366,7 @@ public class OfferService {
     @Transactional(readOnly = true)
     public OfferComparisonResponse comparison(UUID rfqId, CurrentActor actor) {
         Rfq rfq = rfqService.requireForActor(rfqId, actor);
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = businessClock.today();
         List<RfqLine> rfqLines = rfqService.linesOf(rfqId);
         List<Offer> offers = offerRepository.findByRfqIdAndStatusIn(rfqId, COMPARABLE_STATUSES);
         Map<UUID, List<OfferLine>> linesByOffer = linesByOffer(offers);
@@ -421,7 +425,7 @@ public class OfferService {
     /** Dettaglio dell'offerta con le righe e il totale ricalcolato. */
     private OfferDetailResponse detailOf(Offer offer) {
         List<OfferLine> lines = offerLineRepository.findDetailedByOfferId(offer.getId());
-        return mapper.toDetail(offer, lines, totalOf(lines), LocalDate.now(clock));
+        return mapper.toDetail(offer, lines, totalOf(lines), businessClock.today());
     }
 
     /**

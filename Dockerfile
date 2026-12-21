@@ -1,6 +1,22 @@
 # syntax=docker/dockerfile:1
 
 # =====================================================================
+# Fase Node: costruisce la SPA (Vite + React + TypeScript + Tailwind).
+# Il lockfile è versionato: `npm ci` installa esattamente quelle versioni.
+# Gli artefatti finiscono in `dist/`, che la fase Maven copia nelle
+# risorse statiche dell'applicazione (classpath:/spa/).
+# =====================================================================
+FROM node:24-alpine AS frontend
+
+WORKDIR /workspace/frontend
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+# =====================================================================
 # Immagine di build: JDK 21 Temurin, stessa distribuzione della CI.
 # Il build usa il Maven Wrapper versionato nel repository: nessuna
 # versione di Maven scritta a mano e nessuna installazione esterna.
@@ -22,6 +38,9 @@ RUN chmod +x mvnw
 RUN ./mvnw -B -Dmaven.test.skip=true -DskipTests dependency:go-offline
 
 COPY src ./src
+# La SPA costruita nella fase Node entra nelle risorse statiche del jar:
+# l'applicazione la serve dalla stessa origine dell'API (nessun CORS).
+COPY --from=frontend /workspace/frontend/dist ./src/main/resources/spa
 RUN ./mvnw -B -Dmaven.test.skip=true -DskipTests package
 
 # =====================================================================

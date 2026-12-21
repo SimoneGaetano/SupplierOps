@@ -81,6 +81,16 @@ info:
 # Se manca o è più corto di 32 byte l'applicazione si ferma all'avvio.
 # ---------------------------------------------------------------------
 supplierops:
+  # Fuso delle date di business (scadenze, validità, anno dei numeri, finestra predefinita dei KPI).
+  # Default UTC; un identificatore IANA come Europe/Rome sposta il "today" del dominio. Gli istanti
+  # di audit restano UTC. Documentato nel README (sezione "Interfaccia web").
+  business-zone: ${SUPPLIEROPS_BUSINESS_ZONE:UTC}
+
+  # Sessione web della SPA: il refresh token viaggia in cookie HttpOnly + SameSite=Strict.
+  # Secure resta attivo in produzione; il profilo Spring "dev" lo spegne per lo sviluppo su http.
+  web:
+    cookie-secure: ${SUPPLIEROPS_WEB_COOKIE_SECURE:true}
+
   security:
     jwt:
       secret: ${SUPPLIEROPS_JWT_SECRET:}

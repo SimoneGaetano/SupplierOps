@@ -19,4 +19,8 @@ scripts
 .idea
 .vscode
 .settings
+frontend/node_modules
+frontend/dist
+frontend/coverage
+src/main/resources/spa
 *.iml

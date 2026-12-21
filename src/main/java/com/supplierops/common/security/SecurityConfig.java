@@ -10,7 +10,9 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -28,8 +30,13 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 
+import com.supplierops.common.error.ApiErrorCode;
 import com.supplierops.common.error.ProblemResponseWriter;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -39,18 +46,23 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>Scelte principali:</p>
  * <ul>
- *   <li>nessuna sessione HTTP ({@code STATELESS}) e CSRF disattivato: l'autenticazione viaggia
- *       nell'header {@code Authorization: Bearer}, non in un cookie, quindi non ci sono richieste
- *       cross-site da proteggere finché l'autenticazione resta su header;</li>
+ *   <li>due catene: la catena dell'API ({@code /api/**} e il resto) è senza sessione HTTP
+ *       ({@code STATELESS}) e con CSRF disattivato, perché l'autenticazione viaggia nell'header
+ *       {@code Authorization: Bearer} e non in un cookie; la catena della sessione web
+ *       ({@code /api/v1/auth/web/**}) ha il refresh in cookie {@code HttpOnly} e quindi CSRF a
+ *       doppio invio su refresh e logout;</li>
  *   <li>gli access token sono JWT HS256 firmati con il segreto obbligatorio
  *       {@code SUPPLIEROPS_JWT_SECRET}; il decoder verifica firma, scadenza, issuer e audience;</li>
  *   <li>i ruoli arrivano dal claim {@code roles} e diventano authorities {@code ROLE_<nome>};</li>
+ *   <li>i file della SPA (GET fuori da API, actuator e documentazione) sono pubblici: è la pagina
+ *       che chiede le credenziali, non il server a proteggere l'HTML;</li>
  *   <li>401 e 403 dei filtri sono scritti in {@code ProblemDetail} dalle classi dedicate.</li>
  * </ul>
  */
 @Configuration
 @EnableWebSecurity
-@EnableConfigurationProperties({SecurityProperties.class, LoginRateLimitProperties.class})
+@EnableConfigurationProperties({SecurityProperties.class, LoginRateLimitProperties.class,
+        WebAuthProperties.class})
 public class SecurityConfig {
 
     /** Soglia minima consigliata per HMAC-SHA256: 256 bit. */
@@ -118,7 +130,71 @@ public class SecurityConfig {
         return converter;
     }
 
+    /**
+     * Token CSRF a doppio invio: cookie {@code XSRF-TOKEN} leggibile dal client (non
+     * {@code HttpOnly}) e header {@code X-XSRF-TOKEN} con lo stesso valore. Il percorso è la radice,
+     * così il cookie accompagna tutte le rotte della SPA; {@code SameSite=Strict} lo tiene fuori
+     * dalle navigazioni che arrivano da altri siti.
+     */
     @Bean
+    CsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookiePath("/");
+        repository.setCookieCustomizer(cookie -> cookie.sameSite("Strict"));
+        return repository;
+    }
+
+    /**
+     * Catena della sessione web: vale solo per {@code /api/v1/auth/web/**}.
+     *
+     * <p>Qui il refresh token vive in un cookie, quindi serve la protezione CSRF: login e bootstrap
+     * del token sono esenti (al login il cookie CSRF non esiste ancora), refresh e logout la
+     * pretendono. Il token mancante o errato risponde {@code 403 invalid_csrf_token} prima del
+     * controller; gli endpoint normali dell'API non passano da questa catena e continuano a
+     * rispondere {@code 401} quando l'access token manca o è scaduto.</p>
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain webAuthSecurityFilterChain(HttpSecurity http,
+                                                   CsrfTokenRepository csrfTokenRepository,
+                                                   JsonAccessDeniedHandler accessDeniedHandler,
+                                                   JsonAuthenticationEntryPoint authenticationEntryPoint,
+                                                   LoginAttemptLimiter loginAttemptLimiter,
+                                                   LoginRateLimitProperties loginRateLimitProperties,
+                                                   ProblemResponseWriter problemResponseWriter,
+                                                   JsonMapper jsonMapper) throws Exception {
+        AccessDeniedHandler csrfAwareHandler = (request, response, exception) -> {
+            if (exception instanceof CsrfException) {
+                problemResponseWriter.write(request, response, HttpStatus.FORBIDDEN,
+                        ApiErrorCode.INVALID_CSRF_TOKEN, "Token CSRF assente o non valido");
+            } else {
+                accessDeniedHandler.handle(request, response, exception);
+            }
+        };
+        http
+                .securityMatcher("/api/v1/auth/web/**")
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        .ignoringRequestMatchers("/api/v1/auth/web/login"))
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Anche il login web passa dal rate limit del login: è lo stesso tentativo di indovinare
+                // una password, con un altro ingresso.
+                .addFilterBefore(new LoginRateLimitFilter(loginAttemptLimiter, problemResponseWriter,
+                                jsonMapper, loginRateLimitProperties),
+                        UsernamePasswordAuthenticationFilter.class)
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+                .exceptionHandling(exceptionHandling -> exceptionHandling
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(csrfAwareHandler));
+        return http.build();
+    }
+
+    @Bean
+    @Order(2)
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             JsonAuthenticationEntryPoint authenticationEntryPoint,
                                             JsonAccessDeniedHandler accessDeniedHandler,
@@ -159,6 +235,15 @@ public class SecurityConfig {
                         // ADMIN su /api/v1/users/**, altrimenti un BUYER non potrebbe usarlo.
                         .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/password").authenticated()
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
+                        // File della SPA e sue rotte: sono GET fuori da API, actuator e documentazione.
+                        // La pagina è pubblica (mostra il login), i dati no: ogni chiamata a /api/v1/**
+                        // resta autenticata come prima.
+                        .requestMatchers(request -> "GET".equalsIgnoreCase(request.getMethod())
+                                && !request.getRequestURI().startsWith("/api/")
+                                && !request.getRequestURI().startsWith("/actuator/")
+                                && !request.getRequestURI().startsWith("/v3/api-docs")
+                                && !request.getRequestURI().startsWith("/swagger-ui"))
+                        .permitAll()
                         // Anagrafiche: la scrittura (creazione, modifica, cancellazione dei soli
                         // contatti) è riservata al procurement operativo. VIEWER e ADMIN leggono
                         // ma non scrivono: l'amministratore gestisce utenti e accessi, non i dati

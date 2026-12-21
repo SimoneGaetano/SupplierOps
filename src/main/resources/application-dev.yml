@@ -1,0 +1,6 @@
+# Profilo di sviluppo locale (SPRING_PROFILES_ACTIVE=dev): la SPA gira su http://localhost con il
+# proxy di Vite. Un cookie Secure non viene rimandato da tutti i client su http, quindi qui
+# l'attributo si spegne. In produzione (profilo di default) Secure resta attivo.
+supplierops:
+  web:
+    cookie-secure: false

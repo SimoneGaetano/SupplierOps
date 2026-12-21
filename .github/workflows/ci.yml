@@ -34,3 +34,36 @@ jobs:
 
       - name: Build e test (./mvnw -B verify)
         run: ./mvnw -B verify
+
+  frontend:
+    name: Frontend (Node 24)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Node fissato dal file .nvmrc del frontend; la cache usa package-lock.json.
+      - name: Node (versione da frontend/.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Installazione dipendenze (npm ci)
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      - name: Formattazione (Prettier)
+        run: npm run format:check
+
+      - name: Test (Vitest)
+        run: npm run test
+
+      - name: Build (TypeScript + Vite)
+        run: npm run build
