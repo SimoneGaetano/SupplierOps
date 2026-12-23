@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.9  
+**Versione:** 2.11  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -274,6 +274,7 @@ Ogni milestone viene pianificata quando è il momento di realizzarla, sulla base
 - **M12 — Ricerca globale (senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
 - **M12.5 — Rifiniture backend:** piccoli debiti chiusi in blocco prima della UI, senza funzionalità nuove: regole dell'amministratore (niente auto-disattivazione né disattivazione dell'ultimo admin attivo), filtro di ricerca sull'elenco utenti, codici d'errore dedicati (conflitto di versione dell'offerta, vincolo di unicità fra ordine e offerta), generalizzazione del formato dei numeri leggibili, normalizzazione dello SKU.
 - **M13 — Frontend React/TypeScript/Tailwind (parte 1, fondamenta e consultazione):** applicazione servita dalla stessa origine dell'API; accesso con sessione nel cookie `HttpOnly` (access token solo in memoria) e protezione CSRF; layout, ricerca globale "mentre scrivi", anagrafiche di fornitori e prodotti, KPI. Include il fuso delle date di business configurabile lato server; il CORS non è necessario con la stessa origine.
+- **M13.5 — Redesign (aspetto e design system):** rifare la pelle dell'interfaccia senza funzionalità nuove: palette con tema chiaro, scuro e sistema; logo e loader di marca; struttura con barra laterale e ricerca globale; template di pagina (elenco, dettaglio, ricerca) e stati (caricamento, vuoto, errore); login a due colonne con le credenziali demo. Nessuna modifica al backend.
 - **M14 — Frontend (parte 2, flussi transazionali):** richieste di offerta, offerte e confronto, selezione, ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori.
 - **Assistente in sola lettura (facoltativo, dopo M14):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10). Il disegno — confini, formato delle fonti, domande d'oro e casi di rifiuto — si fissa subito dopo M12.
 - **Gestione documentale:** estensione successiva separata, soltanto se emerge un bisogno concreto.
@@ -314,7 +315,19 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M13 eseguita** (interfaccia web, parte 1: SPA React/TypeScript/Tailwind
+Il progetto è alla **M13.5 eseguita** (redesign dell'interfaccia, nessuna funzionalità nuova e
+nessuna modifica al backend: design system in variabili CSS con la palette presa dai colori della
+schermata di accesso — riferimento: grigi `#373737`/`#4B4B4B`/`#5A5A5A`/`#6E6E6E`, bianco, rame
+`#A9471F`, crema `#F9E9DF`, blu notte `#0B1220`; il tema scuro dell'app un gradino più cupo
+(`#222222`/`#2C2C2C`/`#383838`/`#4C4C4C`) — tre temi chiaro / scuro / sistema scelti da un tasto unico in barra
+in alto con la preferenza applicata prima del primo paint, logo e favicon dal marchio, splash di
+avvio con il cubo che si compone, barra laterale con le sole aree esistenti, ricerca globale in un
+pannello con Ctrl/⌘K e chip di sezione, template di elenco, dettaglio e ricerca con skeleton, stato
+vuoto, errore col codice vero e conflitto di versione pronto, login a due colonne con «Usa credenziali
+demo»; **390 test** del backend invariati più **46 test** del frontend con Vitest e Testing Library;
+nessuna dipendenza npm nuova, nessun font esterno, nessun endpoint nuovo).
+
+Prima: la **M13** (commit `bb165a5`, CI verde; interfaccia web, parte 1: SPA React/TypeScript/Tailwind
 servita dalla stessa origine dell'API, sessione con refresh in cookie `HttpOnly` + `Secure` +
 `SameSite=Strict` e CSRF a doppio invio, access token solo in memoria, ricerca globale «mentre
 scrivi», anagrafiche di fornitori e prodotti, KPI con i valori `null` mostrati come «—», fuso delle
@@ -411,7 +424,7 @@ aperto) e lo smoke test pubblico è ancora verde.
 Lo stato aggiornato del lavoro è indicato nel `README.md`.
 
 **Prossima azione: M14 — Frontend, parte 2** (richieste di offerta, offerte e confronto, selezione,
-ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori), poi
-l'assistente in sola lettura con il disegno già fissato; monitorare la demo e i limiti dei piani
-gratuiti. L'intake pubblico non è ospitato: resta dimostrabile in locale con i comandi del
-`README.md`.
+ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori; si riusano
+shell, ricerca, temi e template di pagina già fatti) e infine l'assistente in sola lettura con il
+disegno già fissato; monitorare la demo e i limiti dei piani gratuiti. L'intake pubblico non è
+ospitato: resta dimostrabile in locale con i comandi del `README.md`.

@@ -3,6 +3,7 @@ import type {
   PageResponse,
   ProductResponse,
   SearchResponse,
+  SearchSectionKey,
   SupplierDetailResponse,
   SupplierReportDetailResponse,
   SupplierReportResponse,
@@ -116,7 +117,16 @@ export function getReport(
   );
 }
 
-export function searchGlobal(q: string): Promise<SearchResponse> {
+/**
+ * Ricerca globale su cinque sezioni.
+ *
+ * `types` restringe le sezioni richieste (i chip del pannello di ricerca): l'API risponde comunque
+ * con tutte e cinque le sezioni, quelle non richieste vuote.
+ */
+export function searchGlobal(q: string, types?: SearchSectionKey[]): Promise<SearchResponse> {
   const query = new URLSearchParams({ q });
+  if (types && types.length > 0) {
+    query.set('types', types.join(','));
+  }
   return apiFetch<SearchResponse>(`/api/v1/search?${query.toString()}`);
 }

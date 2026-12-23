@@ -128,6 +128,58 @@ l'intake si dimostra in locale (vedi la sezione dedicata).
 
 ## Interfaccia web
 
+![Cartolina di SupplierOps: composizione astratta geometrica nei colori del marchio](frontend/public/brand/supplierops-sfondo-3x2.svg)
+
+**Aspetto e temi.** L'interfaccia ha tre stati di tema — **chiaro, scuro e sistema** (segue
+`prefers-color-scheme`) — scelti dal **tasto unico** in alto a destra nella barra: un clic gira
+chiaro → scuro → sistema e l'icona mostra lo stato attivo (sole, luna, schermo). La preferenza resta
+nel browser (`localStorage`, chiave `so-theme`) e viene applicata **prima del primo paint**, quindi
+ricaricando in scuro non si vede un lampo del tema chiaro. La palette parte dai **colori della
+schermata di accesso** — i grigi del pannello (`#373737` fondo, `#4b4b4b` superfici, `#5a5a5a`
+attenuate, `#6e6e6e` bordi), il bianco del testo, il rame `#A9471F` con la crema `#F9E9DF`, il blu
+notte `#0B1220` del marchio. Il tema scuro è quella stessa famiglia neutra **un gradino più cupa**
+(`#222222` fondo, `#2c2c2c` superfici, `#383838` attenuate, `#4c4c4c` bordi) con il testo bianco; il
+tema chiaro è la versione chiara (`#F4F4F4` fondo, `#FFFFFF` superfici, `#E9E9E9` attenuate,
+`#CFCFCF` bordi) con il testo blu notte. I colori sono variabili CSS in `frontend/src/index.css`: i
+componenti usano solo token (`surface`, `text-muted`, `primary`, `primary-ink`, …) e nessun font
+esterno (solo lo stack `system-ui`). Il rame pieno (`primary`) è solo riempimento (pulsanti primari,
+la tacca del login); per il rame come testo c'è `primary-ink`, più chiaro nel tema scuro perché il
+rame pieno su un grigio scuro sta a 2,4:1. Il marchio (cubo 2.5D e nome) è in SVG inline: il cubo ha
+sempre gli stessi tre colori del file di marca (crema in cima, rame di lato), in chiaro come in
+scuro; la favicon è il monogramma 32×32.
+
+**Avvio.** Prima che React monti si vede una **splash** con il **cubo che si compone**: le tre facce
+arrivano da fuori e si uniscono, in loop. Sparisce quando l'applicazione è pronta, mai prima di mezzo
+secondo. Oltre due secondi e mezzo compare il messaggio «Sto svegliando il servizio: può richiedere
+fino a un minuto la prima volta»; con `prefers-reduced-motion` resta un fotogramma statico (il cubo
+già composto). Nessuna barra di progresso: il tempo di avvio del servizio non è conoscibile dal
+browser. Se in una schermata una richiesta resta in attesa oltre quattro secondi compare l'avviso «Il
+servizio si sta riattivando…», che sparisce da solo quando la risposta arriva.
+
+**Struttura.** Barra laterale con Panoramica, Fornitori, Prodotti e KPI fornitori (solo le aree che
+esistono in questa versione: richieste di offerta, offerte, ordini, consegne, incidenti e utenti
+arrivano con la parte 2), comprimibile a sole icone e a scomparsa su schermo stretto (pannello con la
+X per chiuderlo); in fondo l'utente con i ruoli e l'uscita, in alto a destra il tasto del tema. In
+alto la **ricerca globale** si apre con **Ctrl/⌘K** (o dal pulsante): pannello con campo, chip di
+sezione (Tutte, Fornitori, Prodotti, RFQ, Ordini, Incidenti, inviati all'API come `types`) e le
+cinque sezioni con i totali. L'API dà al massimo cinque voci per sezione: «Vedi tutti» porta
+all'elenco filtrato con lo stesso `q`. Le schermate condividono lo stesso stampo — intestazione,
+filtri in una scheda, risultati, paginazione — con skeleton durante il caricamento, stato vuoto con
+l'azione per togliere i filtri ed errori che mostrano il **codice reale** dell'API (`internal_error`,
+`not_found`, …) con il pulsante «Riprova».
+
+**Accesso.** Schermata a due colonne con un **tema suo, fisso** (non cambia con la preferenza
+chiaro/scuro/sistema dell'app): a sinistra il blu notte del marchio con il logo a colori, il titolo
+«Ogni fornitore, offerta e consegna al suo posto.», il sottotitolo «Ordini, approvazioni e incidenti
+in un unico filo.» e l'**illustrazione animata del processo d'acquisto** (un SVG con animazioni CSS,
+nessuno script: richiesta, offerte, confronto, selezione, ordine, approvazione, consegne, KPI); a
+destra, su pannello grigio, il modulo di accesso con campi bianchi. Su desktop (puntatore preciso)
+restano sempre le due colonne, su telefono e tablet diventano una sola con il logo in cima. Il
+riquadro **«Usa credenziali demo»** compila i campi e invia con l'utente di demo
+`buyer@demo.supplierops.example` / `Demo-Password-2026!`. Non c'è registrazione: gli utenti si creano
+dall'API o dal seeder.
+
+
 **Indirizzo della demo:** <https://supplierops-demo.onrender.com> — si apre sulla schermata di
 accesso (`/login`); le credenziali demo sono le stesse della sezione «Demo» (per esempio
 `buyer@demo.supplierops.example` / `Demo-Password-2026!`). Swagger UI resta su
@@ -137,8 +189,9 @@ accesso (`/login`); le credenziali demo sono le stesse della sezione «Demo» (p
 
 | Area | Che cosa si trova |
 |---|---|
-| Accesso | login con le credenziali demo, uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
-| Ricerca globale | barra presente in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search` e mostra le cinque sezioni con i totali, «nessun risultato» e gli errori dell'API senza rompere la pagina; la pagina `/search?q=…` mostra gli stessi risultati |
+| Accesso | login con le credenziali demo (o con «Usa credenziali demo»), uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
+| Tema | chiaro, scuro o sistema, con la preferenza ricordata dal browser; il tema si applica prima del primo paint |
+| Ricerca globale | pannello aperto con Ctrl/⌘K in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search`, con chip di sezione (`types`), cinque sezioni con i totali, «nessun risultato», «Vedi tutti» verso l'elenco filtrato (`?q=`) e gli errori dell'API che non rompono la pagina; la pagina `/search?q=…` mostra lo stesso pannello |
 | Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti |
 | Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio |
 | KPI | elenco per fornitore e dettaglio con numeratore e denominatore; un valore `null` (denominatore zero) si vede come «—», mai come `0`; le date di business si vedono come date (`gg/mm/aaaa`) |
@@ -835,10 +888,22 @@ nella configurazione di Surefire (`systemPropertyVariables`), che nessuna variab
 termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 `.\mvnw -B test`.
 
-**Test del frontend** (in `frontend/`): `npm run test` esegue **22 test** con Vitest e Testing
+**Test del frontend** (in `frontend/`): `npm run test` esegue **46 test** con Vitest e Testing
 Library su jsdom: login (chiamata con le credenziali, errore `ProblemDetail` con codice, campi
-vuoti), ricerca globale (nessuna chiamata sotto i 2 caratteri, attesa di battitura con una sola
-chiamata, sezioni e totali, «nessun risultato», errore dell'API che non rompe la pagina), guardia
+vuoti, «Usa credenziali demo» che compila e invia, illustrazione del processo (SVG animato) senza
+testo alternativo e nessuna registrazione), ricerca globale (nessuna chiamata sotto i 2 caratteri,
+attesa di battitura con una sola chiamata, sezioni e totali, «Vedi tutti» verso l'elenco filtrato,
+chip che passano `types`, «nessun risultato», errore dell'API che non rompe la pagina), barra
+laterale e ricerca (le quattro voci esistenti, `aria-current` sulla voce attiva, il logo a colori in
+alto a sinistra nella barra laterale e in quella in alto, utente e ruoli, uscita verso il login,
+Ctrl+K che apre il pannello ed Esc che lo chiude, barra compressa ricordata, menu a scomparsa che si
+apre dal pulsante in alto e si chiude con la X, **tasto unico del tema** nella barra in alto con la
+sola icona dello stato attivo e nessun tasto tema nella barra laterale), tema (chiaro, scuro e
+sistema; un clic gira chiaro → scuro → sistema; preferenza in `so-theme`; segue
+`prefers-color-scheme`; riparte dalla preferenza salvata), avvio (loader senza barra di progresso,
+cubo a tre facce, messaggio «Sto svegliando il servizio…» solo oltre ~2,5 s, splash mai rimossa
+prima di 500 ms), attesa lunga («Il servizio si sta riattivando…» oltre ~4 s), errori
+(`internal_error` col codice vero e «Riprova», `version_conflict` nel riquadro dedicato), guardia
 delle rotte (`RequireAuth`: anonimo → login, autenticato → pagina, sessione in caricamento),
 formattazione (valore `null` → «—» mai `0`, date di business senza conversione di fuso, istanti
 locali) e client HTTP (refresh single-flight su chiamate parallele, `ProblemDetail` → errore con
@@ -877,12 +942,21 @@ src/main/resources
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 src/main/resources/spa/             SPA costruita (creata dalla fase Node dell'immagine, non versionata)
 frontend/                             SPA React/TypeScript/Tailwind
+  index.html                          script del tema prima del primo paint, splash con il cubo che si compone
+  public/brand/                       illustrazione SVG animata del login e sfondo del README; favicon.svg monogramma
   src/api/                            tipi dei DTO, client HTTP (token in memoria, refresh single-flight,
                                       CSRF), chiamate agli endpoint
   src/auth/                           contesto di sessione, ricostruzione dal cookie, guardia delle rotte
-  src/components/                     shell con ricerca globale, risultati, paginazione, errori ProblemDetail
+  src/components/brand/               logo e monogramma in SVG inline (nessun font esterno)
+  src/components/ui/                  pulsanti, campi, badge, avvisi, schede, skeleton, stato vuoto,
+                                      conflitto di versione, selettore del tema, icone a tratto
+  src/components/layout/              barra laterale, barra in alto, pannello di ricerca, avviso di attesa
+  src/components/search/              pannello di ricerca (campo, chip, sezioni) e risultati
+  src/components/                     loader di marca e attesa a tutta pagina
+  src/theme/                          tre temi (chiaro, scuro, sistema), preferenza in localStorage
   src/pages/                          login, panoramica, ricerca, fornitori, prodotti, KPI, non trovata
-  src/lib/                            formattazione (date di business e istanti, "—" per i null), debounce
+  src/lib/                            formattazione (date di business e istanti, "—" per i null), debounce,
+                                      rimozione della splash, attesa lunga
   src/test/                           setup di Vitest + Testing Library
   .nvmrc, package.json, package-lock.json, vite.config.ts, tsconfig.json
   eslint.config.js, .prettierrc.json
@@ -915,6 +989,17 @@ codice e disponibile su `/v3/api-docs`.
   le liste: nessuna rilevanza, nessuno stemming, nessuna ricerca per accenti (`ronchi` non trova
   «Rònchi»). Restituisce al massimo cinque voci per sezione con il `total` complessivo, senza
   paginazione, e non cerca utenti né offerte. Per l'elenco completo di un modulo si usa la sua lista.
+- **Interfaccia web: solo le aree che esistono.** La barra laterale mostra Panoramica, Fornitori,
+  Prodotti e KPI fornitori; richieste di offerta, offerte, ordini, consegne, incidenti e utenti
+  arrivano con la parte 2, e finché non hanno una pagina non compaiono come voci. Nella ricerca le
+  voci di richieste, ordini e incidenti si leggono ma non si aprono, e «Vedi tutti» esiste solo per
+  fornitori e prodotti (gli elenchi filtrati con `?q=`). Non c'è registrazione: gli utenti si creano
+  dall'API o dal seeder.
+- **Tema e preferenze nel browser.** La scelta del tema (e la barra laterale compressa) stanno in
+  `localStorage` (`so-theme`, `so-sidebar`): sono preferenze di visualizzazione, non credenziali, e
+  cambiando browser o profilo ripartono da sole («sistema»). Con «sistema» il tema segue
+  `prefers-color-scheme` anche mentre l'applicazione è aperta. Se il bundle JavaScript non si carica
+  la splash di avvio si toglie comunque dopo 15 secondi (rete di sicurezza).
 - **Rate limit per istanza.** Il contatore del login vive in memoria: con più repliche il conteggio
   non è condiviso e si azzera al riavvio. È una scelta deliberata per non introdurre Redis o un
   reverse proxy in una demo a istanza singola. L'IP è `request.getRemoteAddr()`; dietro un proxy

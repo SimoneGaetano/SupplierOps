@@ -1,14 +1,258 @@
 @import 'tailwindcss';
 
-body {
-  margin: 0;
-  min-height: 100vh;
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
+/*
+ * Varianti per il layout della schermata di login: dipendono dal tipo di dispositivo, non dalla
+ * larghezza della finestra. Su desktop (puntatore preciso) restano sempre le due colonne, anche
+ * restringendo la finestra; su touch (mobile/tablet) c'è la colonna singola.
+ */
+@custom-variant desktop (@media (pointer: fine));
+
+/*
+ * Token del design di SupplierOps: la palette parte dai colori della schermata di login — i grigi
+ * del pannello (#373737 fondo, #4b4b4b superfici, #5a5a5a superfici attenuate, #6e6e6e bordi), il
+ * bianco del testo, il rame #a9471f con la crema #f9e9df, il blu notte #0b1220 del marchio.
+ *
+ * I valori stanno in variabili CSS (il modo proprio di Tailwind 4) e cambiano con il tema:
+ * `:root` è il tema chiaro (gli stessi grigi in versione chiara, testo blu notte), il tema scuro
+ * `:root[data-theme='dark']` è quella stessa famiglia neutra **un gradino più scura** (fondo
+ * #222222, superfici #2c2c2c, attenuate #383838, bordi #4c4c4c): il pannello del login resta il
+ * riferimento di colore, l'app lo tiene più cupo. L'attributo `data-theme` viene scritto su <html>
+ * dallo script inline di index.html prima del primo paint e poi dal ThemeProvider. Le classi di
+ * utilità (`bg-surface`, `text-text-muted`, …) nascono da `@theme inline`, quindi seguono il tema
+ * senza bisogno di varianti `dark:` sparse nei componenti.
+ *
+ * Il rame pieno (`primary`) si usa poco e solo come riempimento (pulsanti primari, la tacca del
+ * login): bianco su #a9471f = 5,82:1. Per il rame come **testo** su una superficie c'è
+ * `primary-ink`: nel tema chiaro è lo stesso #a9471f (5,82:1 sul bianco), nel tema scuro è più
+ * chiaro (#ffc9ae) perché il rame pieno su un grigio scuro sta a 2,4:1. `warning` è ambra scuro e
+ * non è mai il colore di un pulsante primario.
+ */
+:root {
+  color-scheme: light;
+  --so-canvas: #f4f4f4;
+  --so-surface: #ffffff;
+  --so-surface-muted: #e9e9e9;
+  --so-border: #cfcfcf;
+  --so-text: #0b1220;
+  --so-text-muted: #5a5a5a;
+
+  --so-primary: #a9471f;
+  --so-primary-hover: #8f391a;
+  --so-primary-soft: #f9e9df;
+  --so-primary-ink: #a9471f;
+  --so-primary-dark: #7a2f15;
+  --so-on-primary: #ffffff;
+
+  --so-success: #167347;
+  --so-success-soft: #e5f4ec;
+  --so-warning: #8a5700;
+  --so-warning-soft: #fff2d6;
+  --so-danger: #b42318;
+  --so-danger-soft: #fdeae8;
+  --so-info: #175cd3;
+  --so-info-soft: #e7f0fd;
+  --so-focus-ring: #c76b35;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --so-canvas: #222222;
+  --so-surface: #2c2c2c;
+  --so-surface-muted: #383838;
+  --so-border: #4c4c4c;
+  --so-text: #ffffff;
+  --so-text-muted: #d6d6d6;
+
+  --so-primary: #a9471f;
+  --so-primary-hover: #8f391a;
+  --so-primary-soft: #3b241c;
+  --so-primary-ink: #ffc9ae;
+  --so-primary-dark: #c2693c;
+  --so-on-primary: #ffffff;
+
+  --so-success: #4ade80;
+  --so-success-soft: #123526;
+  --so-warning: #fbbf24;
+  --so-warning-soft: #3b2d12;
+  --so-danger: #ffb3b3;
+  --so-danger-soft: #3b1d22;
+  --so-info: #8cc4ff;
+  --so-info-soft: #172b4d;
+  --so-focus-ring: #ff9d69;
+}
+
+/*
+ * Tema della schermata di login: è indipendente dalla preferenza chiaro/scuro/sistema dell'app
+ * (data-theme). Ridefinendo i token dentro il contenitore con classe `.login-theme`, i componenti
+ * (Input, Field, Button, ProblemAlert) restano quelli di sempre e prendono questi valori:
+ * pannello grigio (#373737), campi grigio più chiaro, tutte le scritte bianche. Vale in entrambi
+ * i temi perché la variabile si risolve sull'antenato più vicino che la dichiara, cioè questo
+ * contenitore. Sono i grigi di riferimento della palette (l'app, nel tema scuro, li tiene un
+ * gradino più cupi: #222222/#2c2c2c/#383838/#4c4c4c), con `text-muted` bianco come nel mockup.
+ */
+.login-theme {
+  color-scheme: dark;
+  --so-canvas: #373737;
+  --so-surface: #4b4b4b;
+  --so-surface-muted: #5a5a5a;
+  --so-border: #6e6e6e;
+  --so-text: #ffffff;
+  --so-text-muted: #ffffff;
+
+  --so-primary: #a9471f;
+  --so-primary-hover: #8f391a;
+  --so-primary-soft: #3b241c;
+  --so-primary-ink: #ffc9ae;
+  --so-on-primary: #ffffff;
+
+  --so-danger: #f87171;
+  --so-danger-soft: #3b1d22;
+  --so-focus-ring: #c76b35;
+}
+
+/* Campi della schermata di login: bianchi, con il testo digitato scuro (le altre scritte restano
+   bianche). Regola fuori dai layer: vince sulle utility bg-surface / text-text del componente. */
+.login-input {
+  background-color: #ffffff;
+  color: #0b1220;
+}
+.login-input::placeholder {
+  color: #5a5a5a;
+}
+
+/* Titolo e sottotitolo della colonna sinistra del login: la dimensione segue la larghezza della
+   finestra (così, stringendo, rimpiccioliscono loro e non il logo). */
+.login-title {
+  font-size: clamp(1.35rem, 1.05vw + 0.85rem, 2.1rem);
+  line-height: 1.15;
+}
+.login-subtitle {
+  font-size: clamp(0.8rem, 0.45vw + 0.6rem, 1rem);
+}
+
+/* Ingresso dei testi della colonna sinistra del login: una volta, a cascata, come il filo del disegno. */
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes login-draw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.login-rise {
+  animation: login-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.login-rise-1 {
+  animation-delay: 120ms;
+}
+.login-rise-2 {
+  animation-delay: 320ms;
+}
+.login-rise-3 {
+  animation-delay: 560ms;
+}
+.login-draw {
+  transform-origin: left center;
+  animation: login-draw 700ms cubic-bezier(0.22, 1, 0.36, 1) 620ms both;
+}
+/* Con "movimento ridotto" nessuna attesa né spostamento: i testi sono subito visibili. */
+@media (prefers-reduced-motion: reduce) {
+  .login-rise,
+  .login-draw {
+    animation: none;
+  }
+}
+
+@theme {
+  /* Nessun font esterno: solo lo stack di sistema. */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* Colori fissi: la colonna del login resta blu notte in entrambi i temi. */
+  --color-night: #0b1220;
+  --color-night-surface: #111c2e;
+  --color-night-border: #2b3a50;
+  --color-night-text: #e8eef6;
+  --color-night-muted: #a9b7c9;
+
+  /* Colori fissi del cubo del marchio: gli stessi di docs/Design/logo/supplierops-logo.svg.
+     Non dipendono dal tema (a differenza dei token primary*), quindi il cubo è sempre crema e rame. */
+  --color-cube-top: #f9e9df;
+  --color-cube-left: #a9471f;
+  --color-cube-right: #8f391a;
+
+  /* Testo delle schermate di avvio (splash e BootLoader): crema su blu notte, come nel file di
+     design `docs/Design/loader.html`. Anche questo non segue il tema. */
+  --color-cream: #f9e9df;
+}
+
+@theme inline {
+  --color-canvas: var(--so-canvas);
+  --color-surface: var(--so-surface);
+  --color-surface-muted: var(--so-surface-muted);
+  --color-border: var(--so-border);
+  --color-text: var(--so-text);
+  --color-text-muted: var(--so-text-muted);
+
+  --color-primary: var(--so-primary);
+  --color-primary-hover: var(--so-primary-hover);
+  --color-primary-soft: var(--so-primary-soft);
+  --color-primary-ink: var(--so-primary-ink);
+  --color-primary-dark: var(--so-primary-dark);
+  --color-on-primary: var(--so-on-primary);
+
+  --color-success: var(--so-success);
+  --color-success-soft: var(--so-success-soft);
+  --color-warning: var(--so-warning);
+  --color-warning-soft: var(--so-warning-soft);
+  --color-danger: var(--so-danger);
+  --color-danger-soft: var(--so-danger-soft);
+  --color-info: var(--so-info);
+  --color-info-soft: var(--so-info-soft);
+  --color-focus-ring: var(--so-focus-ring);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-canvas);
+    color: var(--color-text);
+    -webkit-font-smoothing: antialiased;
+    /* Cambio tema senza scatto (breve dissolvenza dei colori di base). */
+    transition:
+      background-color 200ms ease,
+      color 200ms ease;
+  }
+
+  /* Anello di focus sempre visibile e uguale in tutta l'app. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Con "movimento ridotto" restano i fotogrammi statici: niente animazioni né transizioni. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

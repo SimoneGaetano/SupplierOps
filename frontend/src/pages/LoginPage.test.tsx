@@ -96,4 +96,34 @@ describe('LoginPage', () => {
     expect(await screen.findByText("L'email è obbligatoria")).toBeInTheDocument();
     expect(auth.login).not.toHaveBeenCalled();
   });
+
+  it('«Usa credenziali demo» compila i campi e invia l’accesso', async () => {
+    const user = userEvent.setup();
+    const { auth } = renderLogin();
+
+    await user.click(screen.getByRole('button', { name: /Usa credenziali demo/ }));
+
+    expect(auth.login).toHaveBeenCalledWith(
+      'buyer@demo.supplierops.example',
+      'Demo-Password-2026!',
+    );
+    expect(screen.getByLabelText('Email')).toHaveValue('buyer@demo.supplierops.example');
+    expect(screen.getByLabelText('Password')).toHaveValue('Demo-Password-2026!');
+  });
+
+  it('ha la colonna di marca, la cartolina decorativa e nessuna registrazione', () => {
+    renderLogin();
+
+    expect(
+      screen.getByText('Ordini, approvazioni e incidenti in un unico filo.'),
+    ).toBeInTheDocument();
+    // L'illustrazione è decorativa: `alt` vuoto, quindi non ha testo alternativo; entra tutta
+    // nella colonna (`object-contain`). Angoli e misure non sono fissati dal test.
+    const postcard = document.querySelector('img[src="/brand/supplierops-filo-animato.svg"]');
+    expect(postcard).not.toBeNull();
+    expect(postcard?.getAttribute('alt')).toBe('');
+    expect(postcard?.className).toContain('object-contain');
+    expect(screen.queryByRole('link', { name: /registr/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/registrati/i)).not.toBeInTheDocument();
+  });
 });

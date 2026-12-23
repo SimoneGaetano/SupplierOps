@@ -3,15 +3,35 @@ import { useForm } from 'react-hook-form';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
-import { ProblemAlert } from '../components/ProblemAlert';
+import { Logo } from '../components/brand/Logo';
+import { Button } from '../components/ui/Button';
+import { Field } from '../components/ui/Field';
+import { Input } from '../components/ui/Input';
+import { ProblemAlert } from '../components/ui/ProblemAlert';
 
 interface LoginForm {
   email: string;
   password: string;
 }
 
+/** Credenziali della demo pubblica (le stesse del README). */
+const DEMO_CREDENTIALS = {
+  email: 'buyer@demo.supplierops.example',
+  password: 'Demo-Password-2026!',
+};
+
 /**
  * Accesso con le credenziali (quelle della demo sono nel README).
+ *
+ * La schermata ha un **tema suo, fisso**: la classe `login-theme` sul contenitore ridefinisce i
+ * token (pannello grigio, campi bianchi, testo blu notte) e non guarda la preferenza chiaro/scuro/
+ * sistema dell'app. Due colonne, come nel mockup: a sinistra il blu notte del marchio con il logo
+ * a colori (cubo crema/rame, scritta bianca), titolo e sottotitolo animati a cascata e, sotto,
+ * l'illustrazione animata del processo d'acquisto (SVG con animazioni CSS, niente script: si vede
+ * tutta intera con `object-contain`, ancorata in alto e mai più alta di `100vh - 260px`, così
+ * accorciando la finestra rimpicciolisce senza risalire); a destra il modulo, centrato nella
+ * metà, con «Usa credenziali demo» (compila i campi e invia) e la riga del marchio. Nessuna
+ * registrazione: gli utenti si creano dall'API o dal seeder.
  *
  * Dopo il login si torna alla pagina che si voleva aprire, se c'era; altrimenti alla panoramica.
  * Un errore dell'API (credenziali sbagliate, troppi tentativi, rete) si mostra con il suo
@@ -21,9 +41,11 @@ export function LoginPage() {
   const { status, login } = useAuth();
   const location = useLocation();
   const [error, setError] = useState<unknown>(null);
+  const [pending, setPending] = useState(false);
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({ defaultValues: { email: '', password: '' } });
 
@@ -32,68 +54,130 @@ export function LoginPage() {
     return <Navigate to={from && from !== '/login' ? from : '/'} replace />;
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  const tryLogin = async (email: string, password: string) => {
     setError(null);
+    setPending(true);
     try {
-      await login(values.email.trim(), values.password);
+      await login(email, password);
     } catch (caught) {
       setError(caught);
+    } finally {
+      setPending(false);
     }
-  });
+  };
+
+  const onSubmit = handleSubmit((values) => tryLogin(values.email.trim(), values.password));
+
+  const onUseDemo = () => {
+    setValue('email', DEMO_CREDENTIALS.email);
+    setValue('password', DEMO_CREDENTIALS.password);
+    void tryLogin(DEMO_CREDENTIALS.email, DEMO_CREDENTIALS.password);
+  };
+
+  const busy = pending || isSubmitting;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">SupplierOps</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Accedi con le credenziali demo per consultare fornitori, prodotti e KPI.
-        </p>
+    <div className="login-theme flex min-h-screen flex-col bg-canvas desktop:min-w-[800px] desktop:flex-row">
+      <div className="flex items-center justify-center px-6 pt-6 text-white desktop:hidden">
+        <Logo wordmark="current" className="h-14 w-auto max-w-full" />
+      </div>
 
-        <form className="mt-6 space-y-4" onSubmit={(event) => void onSubmit(event)} noValidate>
-          <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="username"
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
-              {...register('email', {
-                required: "L'email è obbligatoria",
-                pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "L'email non è valida" },
-              })}
-            />
-            {errors.email && <p className="mt-1 text-xs text-red-700">{errors.email.message}</p>}
-          </div>
+      <aside className="hidden min-w-0 flex-1 flex-col bg-night text-white desktop:flex desktop:min-h-screen desktop:min-w-[440px]">
+        <div className="flex max-w-[922px] items-center px-11 pt-9">
+          <Logo wordmark="current" className="h-16 w-auto" />
+        </div>
 
-          <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-200"
-              {...register('password', { required: 'La password è obbligatoria' })}
-            />
-            {errors.password && (
-              <p className="mt-1 text-xs text-red-700">{errors.password.message}</p>
-            )}
-          </div>
+        <div className="max-w-[922px] px-11 pt-8">
+          <p className="login-rise login-rise-1 login-title font-bold tracking-tight">
+            Ogni fornitore, offerta e consegna al suo posto.
+          </p>
 
-          {error !== null && <ProblemAlert error={error} />}
+          <span
+            aria-hidden="true"
+            className="login-draw mt-4 block h-[3px] w-24 rounded-full bg-primary"
+          />
+          <p className="login-rise login-rise-3 login-subtitle mt-4 text-white">
+            Ordini, approvazioni e incidenti in un unico filo.
+          </p>
+        </div>
+
+        <div className="flex min-h-0 max-w-[922px] flex-1 items-start justify-center overflow-hidden pt-6">
+          <img
+            src="/brand/supplierops-filo-animato.svg"
+            alt=""
+            loading="eager"
+            className="h-auto max-w-full min-h-[250px] w-full rounded-none object-contain object-top desktop:max-h-[calc(100vh-260px)]"
+          />
+        </div>
+      </aside>
+
+      <main className="flex flex-1 items-start justify-center px-6 pt-4 pb-10 desktop:[flex:0_1_600px] desktop:min-w-[360px] desktop:items-center desktop:px-10 desktop:py-10">
+        <div className="w-full max-w-xl">
+          <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-text desktop:text-3xl desktop:leading-9">
+            Bentornato
+          </h1>
+          <p className="mt-2 text-sm text-text-muted">Accedi al tuo account aziendale.</p>
+
+          <form className="mt-8 space-y-5" onSubmit={(event) => void onSubmit(event)} noValidate>
+            <Field htmlFor="login-email" label="Email" error={errors.email?.message}>
+              <Input
+                id="login-email"
+                type="email"
+                autoComplete="username"
+                className="login-input"
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? 'login-email-error' : undefined}
+                {...register('email', {
+                  required: "L'email è obbligatoria",
+                  pattern: {
+                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                    message: "L'email non è valida",
+                  },
+                })}
+              />
+            </Field>
+
+            <Field htmlFor="login-password" label="Password" error={errors.password?.message}>
+              <Input
+                id="login-password"
+                type="password"
+                autoComplete="current-password"
+                className="login-input"
+                aria-invalid={errors.password ? true : undefined}
+                aria-describedby={errors.password ? 'login-password-error' : undefined}
+                {...register('password', { required: 'La password è obbligatoria' })}
+              />
+            </Field>
+
+            {error !== null && <ProblemAlert error={error} title="Accesso non riuscito" />}
+
+            <Button
+              type="submit"
+              variant="primary"
+              className="w-full py-3 text-base font-semibold"
+              disabled={busy}
+            >
+              {busy ? 'Accesso in corso…' : 'Accedi'}
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-sm text-text-muted">
+            SupplierOps · Procurement Management
+          </p>
 
           <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-md bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
+            type="button"
+            onClick={onUseDemo}
+            disabled={busy}
+            className="mt-6 flex w-full flex-col items-start gap-0.5 rounded-xl border border-border bg-surface px-4 py-3 text-left transition-colors hover:border-text/25 hover:bg-surface-muted disabled:opacity-60"
           >
-            {isSubmitting ? 'Accesso in corso…' : 'Accedi'}
+            <span className="text-sm font-semibold text-text">Usa credenziali demo</span>
+            <span className="text-xs break-words text-text-muted">
+              Compila e invia l&apos;accesso con l&apos;utente di demo ({DEMO_CREDENTIALS.email}).
+            </span>
           </button>
-        </form>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

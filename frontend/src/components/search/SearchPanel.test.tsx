@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '../api/client';
-import { searchGlobal } from '../api/endpoints';
-import type { SearchResponse } from '../api/types';
-import { SearchBar } from './SearchBar';
+import { ApiError } from '../../api/client';
+import { searchGlobal } from '../../api/endpoints';
+import type { SearchResponse } from '../../api/types';
+import { SearchPanel } from './SearchPanel';
 
-vi.mock('../api/endpoints', () => ({
+vi.mock('../../api/endpoints', () => ({
   searchGlobal: vi.fn(),
 }));
 
@@ -31,12 +31,12 @@ function response(query: string, overrides: Partial<SearchResponse> = {}): Searc
   };
 }
 
-function renderBar(debounceMs = 30) {
+function renderPanel(debounceMs = 30) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
-        <SearchBar debounceMs={debounceMs} />
+        <SearchPanel debounceMs={debounceMs} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -44,7 +44,7 @@ function renderBar(debounceMs = 30) {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe('SearchBar', () => {
+describe('SearchPanel', () => {
   beforeEach(() => {
     searchGlobalMock.mockReset();
   });
@@ -52,7 +52,7 @@ describe('SearchBar', () => {
   it("non chiama l'API con meno di 2 caratteri", async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockResolvedValue(response('a'));
-    renderBar();
+    renderPanel();
 
     await user.type(screen.getByLabelText('Ricerca globale'), 'a');
     await wait(90);
@@ -64,17 +64,17 @@ describe('SearchBar', () => {
   it('aspetta la pausa di battitura (debounce) e chiama una volta con il termine intero', async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockResolvedValue(response('ronchi'));
-    renderBar();
+    renderPanel();
 
     await user.type(screen.getByLabelText('Ricerca globale'), 'ronchi');
 
     // Prima della pausa nessuna chiamata: il debounce sta ancora aspettando.
     expect(searchGlobalMock).not.toHaveBeenCalled();
     await waitFor(() => expect(searchGlobalMock).toHaveBeenCalledTimes(1));
-    expect(searchGlobalMock).toHaveBeenCalledWith('ronchi');
+    expect(searchGlobalMock).toHaveBeenCalledWith('ronchi', undefined);
   });
 
-  it('mostra sezioni, totali e «nessun risultato»', async () => {
+  it('mostra sezioni, totali e il «Vedi tutti» verso l’elenco filtrato', async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockResolvedValue(
       response('alfa', {
@@ -99,36 +99,60 @@ describe('SearchBar', () => {
         },
       }),
     );
-    renderBar();
+    renderPanel();
 
     await user.type(screen.getByLabelText('Ricerca globale'), 'alfa');
 
     expect(await screen.findByText('Fornitori · 2')).toBeInTheDocument();
     expect(screen.getByText('Alfa Srl')).toBeInTheDocument();
     expect(screen.getByText('IT11111111111')).toBeInTheDocument();
+
+    // L'API dà al massimo 5 voci per sezione: «Vedi tutti» porta all'elenco filtrato con `q`.
+    const seeAll = screen.getByRole('link', { name: 'Vedi tutti i fornitori (2)' });
+    expect(seeAll).toHaveAttribute('href', '/suppliers?q=alfa');
   });
 
   it('mostra «Nessun risultato» quando tutte le sezioni sono vuote', async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockResolvedValue(response('zzz'));
-    renderBar();
+    renderPanel();
 
     await user.type(screen.getByLabelText('Ricerca globale'), 'zzz');
 
     expect(await screen.findByText('Nessun risultato per «zzz».')).toBeInTheDocument();
   });
 
+  it('i chip passano la sezione all’API come parametro types', async () => {
+    const user = userEvent.setup();
+    searchGlobalMock.mockResolvedValue(response('alfa'));
+    renderPanel();
+
+    await user.type(screen.getByLabelText('Ricerca globale'), 'alfa');
+    await waitFor(() => expect(searchGlobalMock).toHaveBeenCalledWith('alfa', undefined));
+
+    const suppliersChip = screen.getByRole('button', { name: 'Fornitori' });
+    await user.click(suppliersChip);
+
+    await waitFor(() => expect(searchGlobalMock).toHaveBeenCalledWith('alfa', ['suppliers']));
+    expect(suppliersChip).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Tutte' })).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: 'Tutte' }));
+    await waitFor(() => expect(searchGlobalMock).toHaveBeenLastCalledWith('alfa', undefined));
+  });
+
   it("un errore dell'API non rompe la pagina", async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockRejectedValue(new ApiError(500, 'internal_error', 'Errore interno'));
-    renderBar();
+    renderPanel();
 
     const input = screen.getByLabelText('Ricerca globale');
     await user.type(input, 'errore');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Ricerca non disponibile: Errore interno',
-    );
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ricerca non disponibile');
+    expect(alert).toHaveTextContent('Errore interno');
+    expect(alert).toHaveTextContent('internal_error');
     expect(input).toBeInTheDocument();
     expect(screen.getByRole('search')).toBeInTheDocument();
   });

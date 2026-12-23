@@ -1,9 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 import { getReport } from '../api/endpoints';
-import { MetricValue } from '../components/MetricValue';
-import { ProblemAlert } from '../components/ProblemAlert';
+import { Card, CardHeader } from '../components/ui/Card';
+import { DetailItem } from '../components/ui/DetailItem';
+import { MetricValue } from '../components/ui/MetricValue';
+import { BackLink } from '../components/ui/PageHeader';
+import { ProblemAlert } from '../components/ui/ProblemAlert';
+import { DetailSkeleton } from '../components/ui/Skeleton';
 import { formatBusinessDate, formatNumber } from '../lib/format';
 
 const INCIDENT_LABELS: Record<string, string> = {
@@ -29,16 +33,18 @@ export function ReportDetailPage() {
 
   if (query.isError) {
     return (
-      <div className="space-y-3">
-        <Link to="/reports" className="text-sm font-medium text-sky-700 hover:underline">
-          ← KPI
-        </Link>
-        <ProblemAlert error={query.error} />
+      <div className="space-y-4">
+        <BackLink to="/reports">KPI fornitori</BackLink>
+        <ProblemAlert
+          error={query.error}
+          title="Impossibile caricare i KPI del fornitore"
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
   if (query.isLoading || !query.data) {
-    return <p role="status">Caricamento KPI…</p>;
+    return <DetailSkeleton />;
   }
 
   const detail = query.data;
@@ -54,14 +60,10 @@ export function ReportDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/reports" className="text-sm font-medium text-sky-700 hover:underline">
-          ← KPI
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-          {detail.supplierName}
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
+      <div className="space-y-2">
+        <BackLink to="/reports">KPI fornitori</BackLink>
+        <h1 className="text-2xl font-bold tracking-tight text-text">{detail.supplierName}</h1>
+        <p className="text-sm text-text-muted">
           Finestra sulle date di approvazione: dal {formatBusinessDate(detail.from)} al{' '}
           {formatBusinessDate(detail.to)}.
         </p>
@@ -98,26 +100,25 @@ export function ReportDetailPage() {
         />
       </div>
 
-      <section aria-label="Conteggi" className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-slate-900">Conteggi</h2>
-        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {countItems.map((item) => (
-            <div key={item.label}>
-              <dt className="text-xs uppercase tracking-wide text-slate-500">{item.label}</dt>
-              <dd className="mt-0.5 text-slate-800">{formatNumber(item.value)}</dd>
-            </div>
-          ))}
-        </dl>
+      <section aria-label="Conteggi">
+        <Card className="p-5">
+          <CardHeader title="Conteggi" description="I numeri che compongono gli indicatori." />
+          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {countItems.map((item) => (
+              <DetailItem key={item.label} label={item.label} value={formatNumber(item.value)} />
+            ))}
+          </dl>
 
-        <h3 className="mt-5 text-sm font-semibold text-slate-800">Incidenti per tipo</h3>
-        <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-          {Object.entries(counts.incidentsByType).map(([type, count]) => (
-            <li key={type} className="flex justify-between gap-3 border-b border-slate-100 py-1">
-              <span className="text-slate-600">{INCIDENT_LABELS[type] ?? type}</span>
-              <span className="font-medium text-slate-800">{formatNumber(count)}</span>
-            </li>
-          ))}
-        </ul>
+          <h3 className="mt-6 text-sm font-semibold text-text">Incidenti per tipo</h3>
+          <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(counts.incidentsByType).map(([type, count]) => (
+              <li key={type} className="flex justify-between gap-3 border-b border-border py-1">
+                <span className="text-text-muted">{INCIDENT_LABELS[type] ?? type}</span>
+                <span className="font-medium text-text tabular-nums">{formatNumber(count)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </section>
     </div>
   );
@@ -133,8 +134,8 @@ interface MetricCardProps {
 
 function MetricCard({ title, kind, value, numerator, denominator }: MetricCardProps) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</h2>
+    <Card className="p-4">
+      <h2 className="text-xs font-semibold tracking-wide text-text-muted uppercase">{title}</h2>
       <div className="mt-2 text-lg">
         <MetricValue
           kind={kind}
@@ -144,6 +145,6 @@ function MetricCard({ title, kind, value, numerator, denominator }: MetricCardPr
           showFraction
         />
       </div>
-    </div>
+    </Card>
   );
 }

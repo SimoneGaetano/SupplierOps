@@ -1,9 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { getProduct } from '../api/endpoints';
-import { ProblemAlert } from '../components/ProblemAlert';
-import { StatusBadge } from '../components/StatusBadge';
+import { Card } from '../components/ui/Card';
+import { DetailItem } from '../components/ui/DetailItem';
+import { BackLink } from '../components/ui/PageHeader';
+import { ProblemAlert } from '../components/ui/ProblemAlert';
+import { DetailSkeleton } from '../components/ui/Skeleton';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatInstant, formatText } from '../lib/format';
 
 /** Dettaglio di un articolo di catalogo. */
@@ -17,53 +21,48 @@ export function ProductDetailPage() {
 
   if (query.isError) {
     return (
-      <div className="space-y-3">
-        <Link to="/products" className="text-sm font-medium text-sky-700 hover:underline">
-          ← Prodotti
-        </Link>
-        <ProblemAlert error={query.error} />
+      <div className="space-y-4">
+        <BackLink to="/products">Prodotti</BackLink>
+        <ProblemAlert
+          error={query.error}
+          title="Impossibile caricare il prodotto"
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
   if (query.isLoading || !query.data) {
-    return <p role="status">Caricamento prodotto…</p>;
+    return <DetailSkeleton />;
   }
 
   const product = query.data;
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/products" className="text-sm font-medium text-sky-700 hover:underline">
-          ← Prodotti
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{product.name}</h1>
+      <div className="space-y-2">
+        <BackLink to="/products">Prodotti</BackLink>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-text">{product.name}</h1>
           <StatusBadge active={product.active} />
         </div>
-        <p className="mt-1 font-mono text-sm text-slate-600">{product.sku}</p>
+        <p className="font-mono text-sm text-text-muted">{product.sku}</p>
       </div>
 
-      <dl className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Unità di misura</dt>
-          <dd className="mt-0.5 text-slate-800">{product.unitOfMeasure}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Creato il</dt>
-          <dd className="mt-0.5 text-slate-800">{formatInstant(product.createdAt)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Aggiornato il</dt>
-          <dd className="mt-0.5 text-slate-800">{formatInstant(product.updatedAt)}</dd>
-        </div>
-        <div className="sm:col-span-2">
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Descrizione</dt>
-          <dd className="mt-0.5 whitespace-pre-line text-slate-800">
-            {formatText(product.description)}
-          </dd>
-        </div>
-      </dl>
+      <section aria-label="Dati del prodotto" className="space-y-3">
+        <h2 className="text-sm font-semibold text-text">Dati del prodotto</h2>
+        <Card className="p-5">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <DetailItem label="Unità di misura" value={product.unitOfMeasure} />
+            <DetailItem label="Creato il" value={formatInstant(product.createdAt)} />
+            <DetailItem label="Aggiornato il" value={formatInstant(product.updatedAt)} />
+            <DetailItem
+              label="Descrizione"
+              value={formatText(product.description)}
+              className="sm:col-span-2 lg:col-span-3"
+            />
+          </dl>
+        </Card>
+      </section>
     </div>
   );
 }

@@ -5,8 +5,199 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>SupplierOps</title>
+    <!--
+      Tema: la preferenza (localStorage, chiave so-theme: light | dark | system) viene applicata
+      qui, prima che il browser dipinga qualcosa, impostando data-theme su <html>. Così ricaricando
+      in scuro non si vede un lampo del tema chiaro. Senza preferenza (o con "system") decide
+      prefers-color-scheme. Gli stessi valori stanno in src/index.css (token del tema).
+    -->
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var preference = 'system';
+        try {
+          var stored = window.localStorage.getItem('so-theme');
+          if (stored === 'light' || stored === 'dark' || stored === 'system') {
+            preference = stored;
+          }
+        } catch (error) {
+          // Storage non disponibile (navigazione privata, cookie bloccati): resta "system".
+        }
+        var prefersDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var theme = preference === 'system' ? (prefersDark ? 'dark' : 'light') : preference;
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = theme;
+        // Istante di partenza della splash: serve alla durata minima di ~500 ms.
+        window.__soSplashStartedAt = Date.now();
+        // Rete di sicurezza: se React non monta (bundle non scaricato, errore), la splash non
+        // resta appesa per sempre.
+        window.setTimeout(function () {
+          var splash = document.getElementById('so-splash');
+          if (splash && !splash.dataset.hiding) {
+            splash.dataset.hiding = 'true';
+            splash.classList.add('so-splash-out');
+            window.setTimeout(function () {
+              if (splash.parentNode) {
+                splash.parentNode.removeChild(splash);
+              }
+            }, 300);
+          }
+        }, 15000);
+      })();
+    </script>
+    <!--
+      Splash di avvio: si vede prima che il bundle React sia eseguito. Il cubo che si compone è
+      quello di docs/Design/loader.html (le tre facce del cubo del marchio, viewBox -8 -8 60 60);
+      gli stessi nomi di classe (.so-boot e figli .f/.t/.l/.r) sono usati dal componente BootLoader,
+      che quindi riusa questo blocco di stile (unica definizione delle animazioni). Blu notte e
+      crema sono fissi, come nel file di design: la schermata di avvio non segue il tema
+      dell'applicazione. Nessuna barra di progresso: la durata dell'avvio non è conoscibile dal
+      browser.
+    -->
+    <style>
+      .so-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 16px;
+        box-sizing: border-box;
+        background-color: #0b1220;
+        color: #f9e9df;
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        text-align: center;
+        transition: opacity 200ms ease;
+      }
+      .so-splash-out {
+        opacity: 0;
+      }
+      /* Il messaggio compare solo oltre ~2,5 s: prima resta invisibile. */
+      .so-splash-message {
+        max-width: 34ch;
+        margin: 0;
+        opacity: 0;
+        animation: so-message 200ms linear 2.5s both;
+      }
+      @keyframes so-message {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      /* Cubo di marca: tre facce che arrivano da fuori e si compongono (1,8 s, in loop). */
+      .so-boot {
+        width: clamp(96px, 28vmin, 130px);
+        height: auto;
+      }
+      .so-boot .f {
+        animation: 1.8s cubic-bezier(0.25, 0.8, 0.35, 1) infinite;
+      }
+      .so-boot .t {
+        animation-name: boot-t;
+      }
+      .so-boot .l {
+        animation-name: boot-l;
+      }
+      .so-boot .r {
+        animation-name: boot-r;
+      }
+      @keyframes boot-t {
+        0% {
+          transform: translate(0, -10px);
+          opacity: 0;
+        }
+        38%,
+        72% {
+          transform: translate(0, 0);
+          opacity: 1;
+        }
+        92% {
+          transform: translate(0, 0);
+          opacity: 0;
+        }
+        92.1%,
+        100% {
+          transform: translate(0, -10px);
+          opacity: 0;
+        }
+      }
+      @keyframes boot-l {
+        0% {
+          transform: translate(-8.7px, 5.3px);
+          opacity: 0;
+        }
+        38%,
+        72% {
+          transform: translate(0, 0);
+          opacity: 1;
+        }
+        92% {
+          transform: translate(0, 0);
+          opacity: 0;
+        }
+        92.1%,
+        100% {
+          transform: translate(-8.7px, 5.3px);
+          opacity: 0;
+        }
+      }
+      @keyframes boot-r {
+        0% {
+          transform: translate(8.7px, 5.3px);
+          opacity: 0;
+        }
+        38%,
+        72% {
+          transform: translate(0, 0);
+          opacity: 1;
+        }
+        92% {
+          transform: translate(0, 0);
+          opacity: 0;
+        }
+        92.1%,
+        100% {
+          transform: translate(8.7px, 5.3px);
+          opacity: 0;
+        }
+      }
+
+      /* Movimento ridotto: cubo già composto, fermo, e nessuna dissolvenza in uscita. */
+      @media (prefers-reduced-motion: reduce) {
+        .so-boot .f {
+          animation: none;
+        }
+        .so-splash {
+          transition: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="so-splash" class="so-splash">
+      <svg class="so-boot" viewBox="-8 -8 60 60" role="img" aria-label="Caricamento in corso">
+        <polygon class="f t" points="22,2 42,12 22,23 2,12" fill="#f9e9df" />
+        <polygon class="f l" points="2,12 22,23 22,42 2,31" fill="#a9471f" />
+        <polygon class="f r" points="22,23 42,12 42,31 22,42" fill="#8f391a" />
+      </svg>
+      <p class="so-splash-message" role="status">
+        Sto svegliando il servizio: può richiedere fino a un minuto la prima volta
+      </p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,9 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { getSupplier } from '../api/endpoints';
-import { ProblemAlert } from '../components/ProblemAlert';
-import { StatusBadge } from '../components/StatusBadge';
+import { Card } from '../components/ui/Card';
+import { DetailItem } from '../components/ui/DetailItem';
+import { EmptyState } from '../components/ui/EmptyState';
+import { IconSearchEmpty } from '../components/ui/icons';
+import { BackLink } from '../components/ui/PageHeader';
+import { ProblemAlert } from '../components/ui/ProblemAlert';
+import { DetailSkeleton } from '../components/ui/Skeleton';
+import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatInstant, formatText } from '../lib/format';
 
 /** Dettaglio del fornitore con i contatti (ordinati per nome dall'API). */
@@ -17,97 +23,101 @@ export function SupplierDetailPage() {
 
   if (query.isError) {
     return (
-      <div className="space-y-3">
-        <Link to="/suppliers" className="text-sm font-medium text-sky-700 hover:underline">
-          ← Fornitori
-        </Link>
-        <ProblemAlert error={query.error} />
+      <div className="space-y-4">
+        <BackLink to="/suppliers">Fornitori</BackLink>
+        <ProblemAlert
+          error={query.error}
+          title="Impossibile caricare il fornitore"
+          onRetry={() => void query.refetch()}
+        />
       </div>
     );
   }
   if (query.isLoading || !query.data) {
-    return <p role="status">Caricamento fornitore…</p>;
+    return <DetailSkeleton />;
   }
 
   const supplier = query.data;
+  const address = [supplier.addressLine, supplier.postalCode, supplier.city, supplier.countryCode]
+    .filter((part) => part !== null && part.trim() !== '')
+    .join(', ');
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/suppliers" className="text-sm font-medium text-sky-700 hover:underline">
-          ← Fornitori
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{supplier.name}</h1>
+      <div className="space-y-2">
+        <BackLink to="/suppliers">Fornitori</BackLink>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-text">{supplier.name}</h1>
           <StatusBadge active={supplier.active} />
         </div>
       </div>
 
-      <dl className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Partita IVA</dt>
-          <dd className="mt-0.5 text-slate-800">{supplier.vatNumber}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Email</dt>
-          <dd className="mt-0.5 text-slate-800">{formatText(supplier.email)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Telefono</dt>
-          <dd className="mt-0.5 text-slate-800">{formatText(supplier.phone)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Indirizzo</dt>
-          <dd className="mt-0.5 text-slate-800">
-            {formatText(
-              [supplier.addressLine, supplier.postalCode, supplier.city, supplier.countryCode]
-                .filter((part) => part !== null && part.trim() !== '')
-                .join(', '),
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Creato il</dt>
-          <dd className="mt-0.5 text-slate-800">{formatInstant(supplier.createdAt)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs uppercase tracking-wide text-slate-500">Aggiornato il</dt>
-          <dd className="mt-0.5 text-slate-800">{formatInstant(supplier.updatedAt)}</dd>
-        </div>
-      </dl>
+      <section aria-label="Anagrafica" className="space-y-3">
+        <h2 className="text-sm font-semibold text-text">Anagrafica</h2>
+        <Card className="p-5">
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            <DetailItem label="Partita IVA" value={supplier.vatNumber} />
+            <DetailItem label="Email" value={formatText(supplier.email)} />
+            <DetailItem label="Telefono" value={formatText(supplier.phone)} />
+            <DetailItem
+              label="Indirizzo"
+              value={formatText(address)}
+              className="sm:col-span-2 lg:col-span-3"
+            />
+            <DetailItem label="Creato il" value={formatInstant(supplier.createdAt)} />
+            <DetailItem label="Aggiornato il" value={formatInstant(supplier.updatedAt)} />
+          </dl>
+        </Card>
+      </section>
 
-      <section aria-label="Contatti">
-        <h2 className="mb-2 text-lg font-semibold text-slate-900">Contatti</h2>
+      <section aria-label="Contatti" className="space-y-3">
+        <h2 className="text-sm font-semibold text-text">Contatti</h2>
         {supplier.contacts.length === 0 ? (
-          <p className="text-sm text-slate-500">Nessun contatto registrato.</p>
+          <EmptyState
+            icon={<IconSearchEmpty className="size-8" />}
+            title="Nessun contatto registrato"
+            description="Il fornitore non ha ancora contatti in anagrafica."
+          />
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <caption className="sr-only">Contatti del fornitore</caption>
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-2">Nome</th>
-                  <th className="px-4 py-2">Email</th>
-                  <th className="px-4 py-2">Telefono</th>
-                  <th className="px-4 py-2">Ruolo</th>
-                  <th className="px-4 py-2">Primario</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {supplier.contacts.map((contact) => (
-                  <tr key={contact.id}>
-                    <td className="px-4 py-2 font-medium text-slate-800">{contact.fullName}</td>
-                    <td className="px-4 py-2 text-slate-600">{contact.email}</td>
-                    <td className="px-4 py-2 text-slate-600">{formatText(contact.phone)}</td>
-                    <td className="px-4 py-2 text-slate-600">{formatText(contact.jobTitle)}</td>
-                    <td className="px-4 py-2 text-slate-600">
-                      {contact.primaryContact ? 'Sì' : 'No'}
-                    </td>
+          <Card className="overflow-hidden">
+            <div className="relative overflow-x-auto">
+              <table className="min-w-full text-sm">
+                <caption className="sr-only">Contatti del fornitore</caption>
+                <thead className="bg-surface-muted text-left text-xs tracking-wide text-text-muted uppercase">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Nome
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Email
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Telefono
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Ruolo
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Primario
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {supplier.contacts.map((contact) => (
+                    <tr key={contact.id} className="border-t border-border">
+                      <td className="px-4 py-3 font-medium text-text">{contact.fullName}</td>
+                      <td className="px-4 py-3 text-text-muted">{contact.email}</td>
+                      <td className="px-4 py-3 text-text-muted">{formatText(contact.phone)}</td>
+                      <td className="px-4 py-3 text-text-muted">{formatText(contact.jobTitle)}</td>
+                      <td className="px-4 py-3 text-text-muted">
+                        {contact.primaryContact ? 'Sì' : 'No'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         )}
       </section>
     </div>

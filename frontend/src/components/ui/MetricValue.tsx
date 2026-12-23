@@ -1,4 +1,4 @@
-import { formatDays, formatRatio } from '../lib/format';
+import { formatDays, formatRatio } from '../../lib/format';
 
 interface MetricValueProps {
   kind: 'rate' | 'days';
@@ -24,9 +24,9 @@ export function MetricValue({
 
   return (
     <span className="inline-flex flex-col">
-      <span className="font-medium text-slate-800">{formatted}</span>
+      <span className="font-medium text-text tabular-nums">{formatted}</span>
       {showFraction && numerator !== undefined && denominator !== undefined && (
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-text-muted tabular-nums">
           {numerator ?? '—'} / {denominator ?? '—'}
         </span>
       )}

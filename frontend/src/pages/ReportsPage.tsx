@@ -3,13 +3,26 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { listReports } from '../api/endpoints';
-import { MetricValue } from '../components/MetricValue';
-import { Pagination } from '../components/Pagination';
-import { ProblemAlert } from '../components/ProblemAlert';
+import { Badge } from '../components/ui/Badge';
+import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Field } from '../components/ui/Field';
+import { IconChart } from '../components/ui/icons';
+import { Input, Select } from '../components/ui/Input';
+import { MetricValue } from '../components/ui/MetricValue';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Pagination } from '../components/ui/Pagination';
+import { ProblemAlert } from '../components/ui/ProblemAlert';
+import { TableSkeleton } from '../components/ui/Skeleton';
 
 const PAGE_SIZE = 10;
 
-/** Elenco KPI per fornitore: finestra facoltativa, ordinamento per nome, nessuna classifica. */
+/**
+ * Elenco KPI per fornitore: finestra facoltativa, ordinamento per nome, nessuna classifica.
+ *
+ * Un valore `null` (denominatore zero) si legge come «—», mai come zero; le date di business
+ * restano `gg/mm/aaaa` (le mostrano le etichette del filtro e il dettaglio).
+ */
 export function ReportsPage() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -44,110 +57,143 @@ export function ReportsPage() {
     return `/reports/${supplierId}${suffix}`;
   };
 
+  const filtersActive = from !== '' || to !== '';
+  const resetFilters = () => {
+    setFrom('');
+    setTo('');
+    setSort('supplierName,asc');
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">KPI per fornitore</h1>
-        <p className="text-sm text-slate-500">
-          Senza date: ultimi 90 giorni (data di business del server).
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="KPI per fornitore"
+        description="Senza date: ultimi 90 giorni (data di business del server)."
+        badge={query.data && <Badge tone="neutral">{query.data.totalElements} fornitori</Badge>}
+      />
 
-      <div className="flex flex-wrap gap-3">
-        <div>
-          <label htmlFor="reports-from" className="block text-xs font-medium text-slate-600">
-            Dal (data di business)
-          </label>
-          <input
-            id="reports-from"
-            type="date"
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-            className="mt-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-          />
+      <Card className="p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Field htmlFor="reports-from" label="Dal (data di business)">
+            <Input
+              id="reports-from"
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+            />
+          </Field>
+          <Field htmlFor="reports-to" label="Al (data di business)">
+            <Input
+              id="reports-to"
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+            />
+          </Field>
+          <Field htmlFor="reports-sort" label="Ordina per fornitore">
+            <Select
+              id="reports-sort"
+              value={sort}
+              onChange={(event) => setSort(event.target.value)}
+            >
+              <option value="supplierName,asc">Nome (A–Z)</option>
+              <option value="supplierName,desc">Nome (Z–A)</option>
+            </Select>
+          </Field>
         </div>
-        <div>
-          <label htmlFor="reports-to" className="block text-xs font-medium text-slate-600">
-            Al (data di business)
-          </label>
-          <input
-            id="reports-to"
-            type="date"
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-            className="mt-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-          />
-        </div>
-        <div>
-          <label htmlFor="reports-sort" className="block text-xs font-medium text-slate-600">
-            Ordina per fornitore
-          </label>
-          <select
-            id="reports-sort"
-            value={sort}
-            onChange={(event) => setSort(event.target.value)}
-            className="mt-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-          >
-            <option value="supplierName,asc">Nome (A–Z)</option>
-            <option value="supplierName,desc">Nome (Z–A)</option>
-          </select>
-        </div>
-      </div>
+      </Card>
 
-      {query.isError && <ProblemAlert error={query.error} />}
-      {query.isLoading && <p role="status">Caricamento KPI…</p>}
+      {query.isError && (
+        <ProblemAlert
+          error={query.error}
+          title="Impossibile caricare i KPI"
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {query.isLoading && <TableSkeleton />}
 
       {query.data && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-            <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <caption className="sr-only">KPI per fornitore</caption>
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-2">Fornitore</th>
-                  <th className="px-4 py-2">Puntualità</th>
-                  <th className="px-4 py-2">Fill rate</th>
-                  <th className="px-4 py-2">Lead time medio</th>
-                  <th className="px-4 py-2">Tasso incidenti</th>
-                  <th className="px-4 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {query.data.content.map((row) => (
-                  <tr key={row.supplierId}>
-                    <td className="px-4 py-2 font-medium text-slate-800">{row.supplierName}</td>
-                    <td className="px-4 py-2">
-                      <MetricValue kind="rate" value={row.metrics.onTimeDeliveryRate.value} />
-                    </td>
-                    <td className="px-4 py-2">
-                      <MetricValue kind="rate" value={row.metrics.fillRate.value} />
-                    </td>
-                    <td className="px-4 py-2">
-                      <MetricValue kind="days" value={row.metrics.averageLeadTimeDays.value} />
-                    </td>
-                    <td className="px-4 py-2">
-                      <MetricValue kind="rate" value={row.metrics.incidentRate.value} />
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <Link
-                        to={detailQuery(row.supplierId)}
-                        className="font-medium text-sky-700 hover:underline"
+          {query.data.content.length === 0 ? (
+            <EmptyState
+              icon={<IconChart className="size-8" />}
+              title="Nessun fornitore con ordini approvati nella finestra"
+              description={
+                filtersActive
+                  ? 'Prova ad allargare la finestra di date.'
+                  : 'Gli indicatori compaiono quando ci sono ordini approvati.'
+              }
+              actionLabel={filtersActive ? 'Rimuovi i filtri' : undefined}
+              onAction={resetFilters}
+            />
+          ) : (
+            <Card className="overflow-hidden">
+              <div className="relative overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <caption className="sr-only">KPI per fornitore</caption>
+                  <thead className="bg-surface-muted text-left text-xs tracking-wide text-text-muted uppercase">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Fornitore
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Puntualità
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Fill rate
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Lead time medio
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Tasso incidenti
+                      </th>
+                      <th scope="col" className="px-4 py-3">
+                        <span className="sr-only">Azioni</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {query.data.content.map((row) => (
+                      <tr
+                        key={row.supplierId}
+                        className="border-t border-border hover:bg-surface-muted/60"
                       >
-                        Dettaglio
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-                {query.data.content.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
-                      Nessun fornitore con ordini approvati nella finestra.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                        <td className="px-4 py-3 font-medium text-text">
+                          <Link
+                            to={detailQuery(row.supplierId)}
+                            className="hover:text-primary-ink hover:underline"
+                          >
+                            {row.supplierName}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">
+                          <MetricValue kind="rate" value={row.metrics.onTimeDeliveryRate.value} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <MetricValue kind="rate" value={row.metrics.fillRate.value} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <MetricValue kind="days" value={row.metrics.averageLeadTimeDays.value} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <MetricValue kind="rate" value={row.metrics.incidentRate.value} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            to={detailQuery(row.supplierId)}
+                            className="text-sm font-medium text-primary-ink hover:underline"
+                          >
+                            Dettaglio
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
           <Pagination
             page={query.data.page}
             totalPages={query.data.totalPages}
