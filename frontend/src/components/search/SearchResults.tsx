@@ -19,8 +19,13 @@ const SECTIONS: Section[] = [
     listLabel: 'Vedi tutti i fornitori',
   },
   { key: 'products', title: 'Prodotti', listTo: '/products', listLabel: 'Vedi tutti i prodotti' },
-  { key: 'rfqs', title: 'Richieste di offerta' },
-  { key: 'orders', title: 'Ordini' },
+  {
+    key: 'rfqs',
+    title: 'Richieste di offerta',
+    listTo: '/rfqs',
+    listLabel: 'Vedi tutte le richieste',
+  },
+  { key: 'orders', title: 'Ordini', listTo: '/orders', listLabel: 'Vedi tutti gli ordini' },
   { key: 'incidents', title: 'Incidenti' },
 ];
 
@@ -47,7 +52,29 @@ function ItemLabel({ item, onNavigate }: { item: SearchItemResponse; onNavigate?
       </Link>
     );
   }
-  // Richieste, ordini e incidenti arrivano con la parte transazionale (M14): qui si leggono soltanto.
+  if (item.kind === 'RFQ') {
+    return (
+      <Link
+        className="font-medium text-primary-ink hover:underline"
+        to={`/rfqs/${item.id}`}
+        onClick={onNavigate}
+      >
+        {item.label}
+      </Link>
+    );
+  }
+  if (item.kind === 'ORDER') {
+    return (
+      <Link
+        className="font-medium text-primary-ink hover:underline"
+        to={`/orders/${item.id}`}
+        onClick={onNavigate}
+      >
+        {item.label}
+      </Link>
+    );
+  }
+  // Gli incidenti si apriranno con M14.5: qui si leggono soltanto.
   return <span className="font-medium text-text">{item.label}</span>;
 }
 
@@ -60,9 +87,9 @@ interface SearchResultsProps {
 /**
  * Risultati della ricerca globale: cinque sezioni, ognuna con il proprio totale.
  *
- * L'API restituisce al massimo 5 voci per sezione; dove esiste un elenco (fornitori, prodotti)
- * «Vedi tutti» porta all'elenco filtrato con lo stesso `q`, dove non esiste (richieste, ordini,
- * incidenti: nessuna pagina in questa versione) si dice solo quanti risultati restano.
+ * L'API restituisce al massimo 5 voci per sezione; dove esiste un elenco (fornitori, prodotti,
+ * richieste, ordini) «Vedi tutti» porta all'elenco filtrato con lo stesso `q`. Gli incidenti non
+ * hanno ancora una pagina (M14.5): si dice solo quanti risultati restano.
  */
 export function SearchResults({ data, onNavigate }: SearchResultsProps) {
   const hasResults = SECTIONS.some((section) => data[section.key].total > 0);

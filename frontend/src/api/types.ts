@@ -152,3 +152,226 @@ export interface SearchResponse {
 }
 
 export type SearchSectionKey = 'suppliers' | 'products' | 'rfqs' | 'orders' | 'incidents';
+
+export type RfqStatus = 'DRAFT' | 'SENT' | 'CLOSED' | 'CANCELLED' | 'AWARDED';
+
+export interface RfqResponse {
+  id: string;
+  number: string;
+  title: string;
+  status: RfqStatus;
+  dueDate: string | null;
+  sentAt: string | null;
+  closedAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RfqLineResponse {
+  id: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unitOfMeasure: UnitOfMeasure;
+  quantity: number;
+  note: string | null;
+}
+
+export interface RfqInvitedSupplierResponse {
+  supplierId: string;
+  supplierName: string;
+  active: boolean;
+  invitedAt: string;
+}
+
+export interface RfqDetailResponse extends RfqResponse {
+  description: string | null;
+  awardedAt: string | null;
+  lines: RfqLineResponse[];
+  suppliers: RfqInvitedSupplierResponse[];
+}
+
+export interface RfqLineRequest {
+  productId: string;
+  quantity: number;
+  note: string | null;
+}
+
+export interface CreateRfqRequest {
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+  lines: RfqLineRequest[];
+  suppliers: string[];
+}
+
+export interface UpdateRfqRequest {
+  title: string;
+  description: string | null;
+  dueDate: string | null;
+}
+
+export type OfferStatus = 'DRAFT' | 'SUBMITTED' | 'SELECTED' | 'REJECTED' | 'WITHDRAWN';
+export type OfferSource = 'MANUAL' | 'INTAKE';
+
+export interface OfferSummaryResponse {
+  id: string;
+  rfqId: string;
+  supplierId: string;
+  supplierName: string;
+  status: OfferStatus;
+  total: number;
+  currency: string;
+  validUntil: string | null;
+  expired: boolean;
+  source: OfferSource;
+  submittedAt: string | null;
+  selectedAt: string | null;
+  rejectedAt: string | null;
+  withdrawnAt: string | null;
+}
+
+export interface OfferLineResponse {
+  id: string;
+  rfqLineId: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unitOfMeasure: UnitOfMeasure;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  leadTimeDays: number;
+  note: string | null;
+}
+
+export interface OfferDetailResponse {
+  id: string;
+  rfqId: string;
+  rfqNumber: string;
+  supplierId: string;
+  supplierName: string;
+  status: OfferStatus;
+  total: number;
+  currency: string;
+  validUntil: string | null;
+  expired: boolean;
+  note: string | null;
+  source: OfferSource;
+  intakeReference: string | null;
+  submittedAt: string | null;
+  withdrawnAt: string | null;
+  selectedAt: string | null;
+  rejectedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lines: OfferLineResponse[];
+}
+
+export interface CreateOfferRequest {
+  supplierId: string;
+  currency: string;
+  validUntil: string | null;
+  note: string | null;
+}
+
+export interface UpdateOfferRequest {
+  validUntil: string | null;
+  note: string | null;
+}
+
+export interface OfferLineRequest {
+  rfqLineId: string;
+  unitPrice: number;
+  leadTimeDays: number;
+  note: string | null;
+}
+
+export interface ComparisonQuote {
+  offerId: string;
+  unitPrice: number;
+  lineTotal: number;
+  leadTimeDays: number;
+  note: string | null;
+}
+
+export interface ComparisonLine {
+  rfqLineId: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  unitOfMeasure: UnitOfMeasure;
+  quantity: number;
+  quotes: ComparisonQuote[];
+}
+
+export interface ComparisonOffer {
+  offerId: string;
+  supplierId: string;
+  supplierName: string;
+  status: OfferStatus;
+  total: number;
+  currency: string;
+  validUntil: string | null;
+  expired: boolean;
+}
+
+export interface OfferComparisonResponse {
+  rfqId: string;
+  rfqNumber: string;
+  currency: string;
+  lines: ComparisonLine[];
+  offers: ComparisonOffer[];
+}
+
+export type OrderStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+export type FulfillmentStatus = 'NOT_STARTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED';
+
+export interface OrderSummaryResponse {
+  id: string;
+  number: string;
+  supplierId: string;
+  supplierName: string;
+  status: OrderStatus;
+  fulfillmentStatus: FulfillmentStatus;
+  currency: string;
+  totalAmount: number;
+  createdAt: string;
+}
+
+export interface OrderLineResponse {
+  id: string;
+  offerLineId: string;
+  productId: string;
+  sku: string;
+  description: string;
+  unitOfMeasure: UnitOfMeasure;
+  unitPrice: number;
+  leadTimeDays: number;
+  quantityOrdered: number;
+  lineTotal: number;
+  quantityReceived: number;
+}
+
+export interface OrderDetailResponse {
+  id: string;
+  number: string;
+  offerId: string;
+  rfqId: string;
+  rfqNumber: string;
+  supplierId: string;
+  supplierName: string;
+  status: OrderStatus;
+  fulfillmentStatus: FulfillmentStatus;
+  currency: string;
+  subtotal: number;
+  totalAmount: number;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  rejectionReason: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lines: OrderLineResponse[];
+}

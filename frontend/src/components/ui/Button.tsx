@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 
 import { cx } from '../../lib/cx';
 
@@ -42,4 +43,21 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function Button({ variant, size, className, type = 'button', ...rest }: ButtonProps) {
   return <button type={type} className={buttonClasses({ variant, size, className })} {...rest} />;
+}
+
+interface LinkButtonProps {
+  to: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+  children: ReactNode;
+}
+
+/** Un collegamento che si presenta come un pulsante: per le azioni che portano a un'altra pagina. */
+export function LinkButton({ to, variant, size, className, children }: LinkButtonProps) {
+  return (
+    <Link to={to} className={buttonClasses({ variant, size, className })}>
+      {children}
+    </Link>
+  );
 }

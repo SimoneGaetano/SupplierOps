@@ -9,21 +9,43 @@ import {
   IconClose,
   IconHome,
   IconLogout,
+  IconOrders,
   IconProducts,
+  IconRfq,
   IconSuppliers,
 } from '../ui/icons';
 
+interface NavItem {
+  to: string;
+  label: string;
+  Icon: (props: { className?: string }) => React.JSX.Element;
+  end: boolean;
+}
+
 /**
- * Voci della navigazione: solo quelle che esistono in questa versione.
+ * Voci della navigazione, raggruppate per area: solo quelle che esistono in questa versione.
  *
- * Richieste di offerta, offerte, ordini, consegne, incidenti e utenti non compaiono finché non
- * esistono le loro pagine: una voce che porta a «pagina non trovata» è peggio di una voce assente.
+ * Il gruppo «Approvvigionamento» ha richieste di offerta e ordini (le offerte si aprono dalla
+ * richiesta o dall'elenco). Consegne, incidenti e utenti non compaiono finché non esistono le loro
+ * pagine (M14.5): una voce che porta a «pagina non trovata» è peggio di una voce assente.
  */
-const NAV_ITEMS = [
-  { to: '/', label: 'Panoramica', Icon: IconHome, end: true },
-  { to: '/suppliers', label: 'Fornitori', Icon: IconSuppliers, end: false },
-  { to: '/products', label: 'Prodotti', Icon: IconProducts, end: false },
-  { to: '/reports', label: 'KPI fornitori', Icon: IconChart, end: false },
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Generale',
+    items: [
+      { to: '/', label: 'Panoramica', Icon: IconHome, end: true },
+      { to: '/suppliers', label: 'Fornitori', Icon: IconSuppliers, end: false },
+      { to: '/products', label: 'Prodotti', Icon: IconProducts, end: false },
+      { to: '/reports', label: 'KPI fornitori', Icon: IconChart, end: false },
+    ],
+  },
+  {
+    label: 'Approvvigionamento',
+    items: [
+      { to: '/rfqs', label: 'Richieste di offerta', Icon: IconRfq, end: false },
+      { to: '/orders', label: 'Ordini', Icon: IconOrders, end: false },
+    ],
+  },
 ];
 
 interface SidebarProps {
@@ -100,33 +122,42 @@ export function Sidebar({ collapsed = false, onNavigate, onClose, className }: S
 
       <nav
         aria-label="Navigazione principale"
-        className="flex-1 space-y-1 overflow-y-auto px-2 py-2"
+        className="flex-1 space-y-4 overflow-y-auto px-2 py-2"
       >
-        {!collapsed && (
-          <p className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
-            Generale
-          </p>
-        )}
-        {NAV_ITEMS.map(({ to, label, Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            title={collapsed ? label : undefined}
-            className={({ isActive }) =>
-              cx(
-                'flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors',
-                collapsed && 'justify-center',
-                isActive
-                  ? 'bg-primary-soft font-semibold text-primary-ink'
-                  : 'text-text-muted hover:bg-surface-muted hover:text-text',
-              )
-            }
+        {NAV_GROUPS.map((group, groupIndex) => (
+          <div
+            key={group.label}
+            className={cx('space-y-1', groupIndex > 0 && 'border-t border-border pt-3')}
           >
-            <Icon className="size-5 shrink-0" />
-            <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
-          </NavLink>
+            {!collapsed ? (
+              <p className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+                {group.label}
+              </p>
+            ) : (
+              <span className="sr-only">{group.label}</span>
+            )}
+            {group.items.map(({ to, label, Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                onClick={onNavigate}
+                title={collapsed ? label : undefined}
+                className={({ isActive }) =>
+                  cx(
+                    'flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors',
+                    collapsed && 'justify-center',
+                    isActive
+                      ? 'bg-primary-soft font-semibold text-primary-ink'
+                      : 'text-text-muted hover:bg-surface-muted hover:text-text',
+                  )
+                }
+              >
+                <Icon className="size-5 shrink-0" />
+                <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
 

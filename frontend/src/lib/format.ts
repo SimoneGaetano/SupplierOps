@@ -46,6 +46,34 @@ export function formatNumber(value: number | null | undefined): string {
   return numberFormat.format(value);
 }
 
+const quantityFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4 });
+
+/**
+ * Importo in valuta (`1234.5` → `1.234,50 €`); `null` → "—".
+ *
+ * Il valore resta un numero: la valuta arriva dal documento (in v1 sempre `EUR`) e la formattazione
+ * italiana con la virgola è solo presentazione.
+ */
+export function formatMoney(value: number | null | undefined, currency = 'EUR'): string {
+  if (isMissing(value)) {
+    return EMPTY_VALUE;
+  }
+  try {
+    return new Intl.NumberFormat('it-IT', { style: 'currency', currency }).format(value);
+  } catch {
+    // Valuta non riconosciuta da Intl: meglio il numero con il codice che un errore in pagina.
+    return `${quantityFormat.format(value)} ${currency}`;
+  }
+}
+
+/** Quantità con al massimo quattro decimali, senza zeri inutili; `null` → "—". */
+export function formatQuantity(value: number | null | undefined): string {
+  if (isMissing(value)) {
+    return EMPTY_VALUE;
+  }
+  return quantityFormat.format(value);
+}
+
 /** Testo facoltativo: vuoto o assente → "—". */
 export function formatText(value: string | null | undefined): string {
   if (value === null || value === undefined || value.trim() === '') {

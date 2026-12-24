@@ -6,12 +6,17 @@ Progetto portfolio per candidature **Junior Java Backend Developer**: monolite m
 PostgreSQL, migrazioni versionate e test su database reale. Dalla M13 ha anche un'**interfaccia
 web** (SPA React/TypeScript/Tailwind) servita dalla stessa origine dell'API.
 
-**Stato attuale: M13 — Interfaccia web, parte 1 (fondamenta e consultazione)** (21/12/2026): una
-SPA React/TypeScript/Tailwind servita dall'applicazione Spring sulla stessa origine, con accesso a
-sessione sicura (refresh token in cookie `HttpOnly`, access token solo in memoria, protezione CSRF),
-ricerca globale «mentre scrivi», anagrafiche di fornitori e prodotti, KPI e fuso delle date di
-business configurabile lato server. Vedi «Interfaccia web». Le richieste di offerta, le offerte, gli
-ordini, le consegne, gli incidenti e la gestione utenti nell'interfaccia arrivano con la parte 2.
+**Stato attuale: M14 — Interfaccia web, parte 2a (dalla richiesta all'ordine approvato)** (23/12/2026):
+l'interfaccia web — SPA React/TypeScript/Tailwind servita dall'applicazione Spring sulla stessa
+origine, con sessione sicura (refresh token in cookie `HttpOnly`, access token solo in memoria,
+protezione CSRF), ricerca globale «mentre scrivi», temi chiaro/scuro/sistema e anagrafiche di
+fornitori e prodotti — aggiunge i **flussi transazionali**: richieste di offerta (elenco, creazione
+e modifica bozza con righe e fornitori invitati, invio, chiusura, annullamento), offerte
+(registrazione, dettaglio, modifica righe, presentazione, ritiro), **confronto neutro e selezione**,
+**ordini** (creazione dall'offerta selezionata, invio in approvazione, approvazione o rifiuto con
+motivo, annullamento) con le azioni secondo i ruoli. Il backend non cambia. Consegne, incidenti,
+gestione utenti per gli amministratori e scrittura delle anagrafiche arrivano con M14.5. Vedi
+«Interfaccia web».
 
 Il backend espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
@@ -156,17 +161,20 @@ già composto). Nessuna barra di progresso: il tempo di avvio del servizio non �
 browser. Se in una schermata una richiesta resta in attesa oltre quattro secondi compare l'avviso «Il
 servizio si sta riattivando…», che sparisce da solo quando la risposta arriva.
 
-**Struttura.** Barra laterale con Panoramica, Fornitori, Prodotti e KPI fornitori (solo le aree che
-esistono in questa versione: richieste di offerta, offerte, ordini, consegne, incidenti e utenti
-arrivano con la parte 2), comprimibile a sole icone e a scomparsa su schermo stretto (pannello con la
-X per chiuderlo); in fondo l'utente con i ruoli e l'uscita, in alto a destra il tasto del tema. In
-alto la **ricerca globale** si apre con **Ctrl/⌘K** (o dal pulsante): pannello con campo, chip di
-sezione (Tutte, Fornitori, Prodotti, RFQ, Ordini, Incidenti, inviati all'API come `types`) e le
-cinque sezioni con i totali. L'API dà al massimo cinque voci per sezione: «Vedi tutti» porta
-all'elenco filtrato con lo stesso `q`. Le schermate condividono lo stesso stampo — intestazione,
+**Struttura.** Barra laterale con due gruppi: **Generale** (Panoramica, Fornitori, Prodotti, KPI
+fornitori) e **Approvvigionamento** (Richieste di offerta, Ordini), comprimibile a sole icone e a
+scomparsa su schermo stretto (pannello con la X per chiuderlo); in fondo l'utente con i ruoli e
+l'uscita, in alto a destra il tasto del tema. Solo le aree che esistono: consegne, incidenti e utenti
+arrivano con M14.5. In alto la **ricerca globale** si apre con **Ctrl/⌘K** (o dal pulsante): pannello
+con campo, chip di sezione (Tutte, Fornitori, Prodotti, RFQ, Ordini, Incidenti, inviati all'API come
+`types`) e le cinque sezioni con i totali. Le voci di fornitori, prodotti, richieste e ordini aprono
+il dettaglio; «Vedi tutti» porta all'elenco filtrato con lo stesso `q` (gli incidenti restano senza
+collegamento finché non c'è la pagina). Le schermate condividono lo stesso stampo — intestazione,
 filtri in una scheda, risultati, paginazione — con skeleton durante il caricamento, stato vuoto con
 l'azione per togliere i filtri ed errori che mostrano il **codice reale** dell'API (`internal_error`,
-`not_found`, …) con il pulsante «Riprova».
+`not_found`, `version_conflict`, `self_approval_forbidden`, …) con il pulsante «Riprova». Le azioni
+irreversibili chiedono conferma in un pannello dedicato; dopo ogni azione le risorse coinvolte
+vengono rilette dal server (nessun aggiornamento ottimistico).
 
 **Accesso.** Schermata a due colonne con un **tema suo, fisso** (non cambia con la preferenza
 chiaro/scuro/sistema dell'app): a sinistra il blu notte del marchio con il logo a colori, il titolo
@@ -185,20 +193,26 @@ accesso (`/login`); le credenziali demo sono le stesse della sezione «Demo» (p
 `buyer@demo.supplierops.example` / `Demo-Password-2026!`). Swagger UI resta su
 `/swagger-ui/index.html`. Il primo accesso può richiedere il cold start descritto in «Demo».
 
-**Che cosa si può fare in questa versione** (parte 1: fondamenta e consultazione, in sola lettura):
+**Che cosa si può fare in questa versione** (parte 1 e parte 2a):
 
 | Area | Che cosa si trova |
 |---|---|
 | Accesso | login con le credenziali demo (o con «Usa credenziali demo»), uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
 | Tema | chiaro, scuro o sistema, con la preferenza ricordata dal browser; il tema si applica prima del primo paint |
-| Ricerca globale | pannello aperto con Ctrl/⌘K in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search`, con chip di sezione (`types`), cinque sezioni con i totali, «nessun risultato», «Vedi tutti» verso l'elenco filtrato (`?q=`) e gli errori dell'API che non rompono la pagina; la pagina `/search?q=…` mostra lo stesso pannello |
-| Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti |
-| Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio |
+| Ricerca globale | pannello aperto con Ctrl/⌘K in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search`, con chip di sezione (`types`), cinque sezioni con i totali, «nessun risultato», «Vedi tutti» verso l'elenco filtrato (`?q=`) e gli errori dell'API che non rompono la pagina; la pagina `/search?q=…` mostra lo stesso pannello; richieste e ordini aprono il dettaglio |
+| Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti (sola lettura) |
+| Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio (sola lettura) |
 | KPI | elenco per fornitore e dettaglio con numeratore e denominatore; un valore `null` (denominatore zero) si vede come «—», mai come `0`; le date di business si vedono come date (`gg/mm/aaaa`) |
+| Richieste di offerta | elenco con filtro `q` (numero o titolo), stato, ordinamento e paginazione; creazione in bozza con titolo, descrizione, scadenza, righe (prodotto attivo, quantità, nota) e fornitori invitati attivi; dettaglio con righe, invitati e offerte ricevute; modifica della bozza (intestazione, righe, invitati); invio, chiusura e annullamento con conferma; «Registra offerta» e «Confronta offerte» |
+| Offerte e confronto | registrazione di un'offerta per un fornitore invitato (valuta `EUR`, validità, nota e per ogni riga della richiesta prezzo unitario, giorni di consegna e nota); dettaglio con stato, fonte «Da documento» e riferimento per le bozze create dall'intake, righe, totale, validità e «Scaduta»; modifica righe della bozza; presentazione e ritiro con conferma; **confronto neutro** in matrice righe × offerte (prezzi, tempi, totali, stato, scadenza) senza classifica e **selezione** con conferma (solo offerte presentate e non scadute) |
+| Ordini | elenco con filtro `q` (numero o fornitore), stato, ordinamento e paginazione; creazione dall'offerta selezionata con il solo `offerId` (i totali li calcola il server); dettaglio con snapshot delle righe, totali, riferimenti a richiesta e offerta, date e approvazione; «Invia in approvazione», «Approva» e «Rifiuta» con motivazione obbligatoria, «Annulla ordine» (l'annullamento di un ordine con consegne risponde `409 order_has_deliveries`) |
+| Ruoli | le azioni di scrittura compaiono a `PROCUREMENT_MANAGER` e `BUYER`; `VIEWER` e `ADMIN` leggono soltanto; «Approva» e «Rifiuta» solo a `PROCUREMENT_MANAGER`. Chi ha creato l'ordine non può approvarlo: l'interfaccia non conosce il creatore e mostra il codice vero `self_approval_forbidden` |
 | Rotta sconosciuta | pagina «non trovata» dentro la struttura dell'applicazione |
 
-Nessuna scrittura di dominio: richieste di offerta, offerte, confronto, selezione, ordini, consegne,
-incidenti e gestione utenti sono la parte 2 dell'interfaccia.
+Restano per la parte 2b (M14.5): consegne, incidenti, gestione utenti per gli amministratori e
+scrittura delle anagrafiche di fornitori e prodotti. Le azioni sui documenti sono sempre validate
+dal backend: l'interfaccia nasconde i pulsanti che il ruolo non consente, ma il server resta
+l'autorità su permessi, stati e ambito dei record («solo proprie» per il `BUYER`).
 
 **Sessione del browser.** Il login della pagina usa gli endpoint dedicati
 `/api/v1/auth/web/login`, `/refresh` e `/logout` (più `GET /api/v1/auth/web/csrf` per il bootstrap
@@ -888,26 +902,39 @@ nella configurazione di Surefire (`systemPropertyVariables`), che nessuna variab
 termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 `.\mvnw -B test`.
 
-**Test del frontend** (in `frontend/`): `npm run test` esegue **46 test** con Vitest e Testing
+**Test del frontend** (in `frontend/`): `npm run test` esegue **109 test** con Vitest e Testing
 Library su jsdom: login (chiamata con le credenziali, errore `ProblemDetail` con codice, campi
 vuoti, «Usa credenziali demo» che compila e invia, illustrazione del processo (SVG animato) senza
 testo alternativo e nessuna registrazione), ricerca globale (nessuna chiamata sotto i 2 caratteri,
 attesa di battitura con una sola chiamata, sezioni e totali, «Vedi tutti» verso l'elenco filtrato,
-chip che passano `types`, «nessun risultato», errore dell'API che non rompe la pagina), barra
-laterale e ricerca (le quattro voci esistenti, `aria-current` sulla voce attiva, il logo a colori in
-alto a sinistra nella barra laterale e in quella in alto, utente e ruoli, uscita verso il login,
-Ctrl+K che apre il pannello ed Esc che lo chiude, barra compressa ricordata, menu a scomparsa che si
-apre dal pulsante in alto e si chiude con la X, **tasto unico del tema** nella barra in alto con la
-sola icona dello stato attivo e nessun tasto tema nella barra laterale), tema (chiaro, scuro e
-sistema; un clic gira chiaro → scuro → sistema; preferenza in `so-theme`; segue
-`prefers-color-scheme`; riparte dalla preferenza salvata), avvio (loader senza barra di progresso,
-cubo a tre facce, messaggio «Sto svegliando il servizio…» solo oltre ~2,5 s, splash mai rimossa
-prima di 500 ms), attesa lunga («Il servizio si sta riattivando…» oltre ~4 s), errori
-(`internal_error` col codice vero e «Riprova», `version_conflict` nel riquadro dedicato), guardia
-delle rotte (`RequireAuth`: anonimo → login, autenticato → pagina, sessione in caricamento),
-formattazione (valore `null` → «—» mai `0`, date di business senza conversione di fuso, istanti
-locali) e client HTTP (refresh single-flight su chiamate parallele, `ProblemDetail` → errore con
-codice, token solo in memoria senza scritture in storage). `npm run lint` e `npm run format:check`
+chip che passano `types`, «nessun risultato», errore dell'API che non rompe la pagina, richieste e
+ordini collegati al dettaglio), barra laterale e ricerca (i due gruppi Generale e Approvvigionamento
+con le sei voci esistenti, `aria-current` sulla voce attiva, il logo a colori in alto a sinistra
+nella barra laterale e in quella in alto, utente e ruoli, uscita verso il login, Ctrl+K che apre il
+pannello ed Esc che lo chiude, barra compressa ricordata con i `title`, menu a scomparsa che si apre
+dal pulsante in alto e si chiude con la X, **tasto unico del tema** nella barra in alto con la sola
+icona dello stato attivo e nessun tasto tema nella barra laterale), tema (chiaro, scuro e sistema;
+un clic gira chiaro → scuro → sistema; preferenza in `so-theme`; segue `prefers-color-scheme`;
+riparte dalla preferenza salvata), avvio (loader senza barra di progresso, cubo a tre facce,
+messaggio «Sto svegliando il servizio…» solo oltre ~2,5 s, splash mai rimossa prima di 500 ms),
+attesa lunga («Il servizio si sta riattivando…» oltre ~4 s), errori (`internal_error` col codice
+vero e «Riprova», `version_conflict` nel riquadro dedicato), guardia delle rotte (`RequireAuth`:
+anonimo → login, autenticato → pagina, sessione in caricamento), formattazione (valore `null` → «—»
+mai `0`, importi e quantità con la virgola italiana, date di business senza conversione di fuso,
+istanti locali), numeri digitati (virgola o punto, interi non negativi) e client HTTP (refresh
+single-flight su chiamate parallele, `ProblemDetail` → errore con codice, token solo in memoria
+senza scritture in storage). Per i flussi transazionali: **richieste di offerta** (elenco con filtro
+e stato vuoto, «Nuova richiesta di offerta» solo a PM e BUYER, creazione con righe e fornitori,
+validazione, aggiunta e rimozione righe, errori del server sotto i campi, modifica con intestazione,
+righe e invitati, dettaglio con azioni per stato, conferma, annullamento e conflitto di versione),
+**offerte e confronto** (registrazione con una riga per ogni riga della richiesta, fornitore già
+risposto disabilitato, bozza creata ma righe non salvate, dettaglio con fonte `INTAKE` e
+riferimento, scaduta e collegamento all'ordine, presentazione e ritiro, confronto in matrice con
+selezione confermata e offerte scadute o rifiutate senza azione), **ordini** (elenco con filtri,
+dettaglio con invio in approvazione, approvazione, rifiuto con motivazione obbligatoria,
+auto-approvazione rifiutata `self_approval_forbidden`, annullamento con consegne
+`order_has_deliveries`) e **ruoli** (VIEWER e ADMIN senza pulsanti di scrittura, BUYER senza
+«Approva», PROCUREMENT_MANAGER con «Approva» e «Rifiuta»). `npm run lint` e `npm run format:check`
 restano puliti.
 
 ## Struttura
@@ -946,18 +973,28 @@ frontend/                             SPA React/TypeScript/Tailwind
   public/brand/                       illustrazione SVG animata del login e sfondo del README; favicon.svg monogramma
   src/api/                            tipi dei DTO, client HTTP (token in memoria, refresh single-flight,
                                       CSRF), chiamate agli endpoint
-  src/auth/                           contesto di sessione, ricostruzione dal cookie, guardia delle rotte
+  src/auth/                           contesto di sessione, ricostruzione dal cookie, guardia delle rotte,
+                                      permessi di interfaccia (canWrite, isManager)
   src/components/brand/               logo e monogramma in SVG inline (nessun font esterno)
-  src/components/ui/                  pulsanti, campi, badge, avvisi, schede, skeleton, stato vuoto,
-                                      conflitto di versione, selettore del tema, icone a tratto
-  src/components/layout/              barra laterale, barra in alto, pannello di ricerca, avviso di attesa
+  src/components/ui/                  pulsanti e LinkButton, campi, badge di stato dei documenti, avvisi,
+                                      schede, skeleton, stato vuoto, conflitto di versione, pannello di
+                                      conferma, selettore del tema, icone a tratto
+  src/components/layout/              barra laterale a due gruppi, barra in alto, pannello di ricerca,
+                                      avviso di attesa
   src/components/search/              pannello di ricerca (campo, chip, sezioni) e risultati
+  src/components/rfqs/                modulo della richiesta di offerta (righe, fornitori invitati)
+  src/components/offers/              modulo dell'offerta (validità, nota, righe con prezzo e tempi)
+  src/components/orders/              «Crea ordine» / «Apri ordine» dall'offerta selezionata
   src/components/                     loader di marca e attesa a tutta pagina
   src/theme/                          tre temi (chiaro, scuro, sistema), preferenza in localStorage
   src/pages/                          login, panoramica, ricerca, fornitori, prodotti, KPI, non trovata
-  src/lib/                            formattazione (date di business e istanti, "—" per i null), debounce,
-                                      rimozione della splash, attesa lunga
-  src/test/                           setup di Vitest + Testing Library
+  src/pages/rfqs/                     elenco, creazione, dettaglio, modifica, confronto e selezione
+  src/pages/offers/                   registrazione, dettaglio, modifica righe
+  src/pages/orders/                   elenco e dettaglio con approvazione, rifiuto e annullamento
+  src/lib/                            formattazione (date di business, istanti, importi, quantità, "—" per
+                                      i null), numeri digitati, errori di campo, etichette di stato,
+                                      collegamento offerta → ordine, debounce, splash, attesa lunga
+  src/test/                           setup di Vitest + Testing Library, helper di render e dati di prova
   .nvmrc, package.json, package-lock.json, vite.config.ts, tsconfig.json
   eslint.config.js, .prettierrc.json
 n8n/workflows/smart-offer-intake.json  workflow n8n esportato (due ingressi, senza credenziali)
@@ -989,12 +1026,11 @@ codice e disponibile su `/v3/api-docs`.
   le liste: nessuna rilevanza, nessuno stemming, nessuna ricerca per accenti (`ronchi` non trova
   «Rònchi»). Restituisce al massimo cinque voci per sezione con il `total` complessivo, senza
   paginazione, e non cerca utenti né offerte. Per l'elenco completo di un modulo si usa la sua lista.
-- **Interfaccia web: solo le aree che esistono.** La barra laterale mostra Panoramica, Fornitori,
-  Prodotti e KPI fornitori; richieste di offerta, offerte, ordini, consegne, incidenti e utenti
-  arrivano con la parte 2, e finché non hanno una pagina non compaiono come voci. Nella ricerca le
-  voci di richieste, ordini e incidenti si leggono ma non si aprono, e «Vedi tutti» esiste solo per
-  fornitori e prodotti (gli elenchi filtrati con `?q=`). Non c'è registrazione: gli utenti si creano
-  dall'API o dal seeder.
+- **Interfaccia web: solo le aree che esistono.** La barra laterale mostra Generale (Panoramica,
+  Fornitori, Prodotti, KPI fornitori) e Approvvigionamento (Richieste di offerta, Ordini); consegne,
+  incidenti e utenti arrivano con M14.5, e finché non hanno una pagina non compaiono come voci nella
+  barra né come risultati cliccabili nella ricerca (dove restano «… e altri N risultati»). Non c'è
+  registrazione: gli utenti si creano dall'API o dal seeder.
 - **Tema e preferenze nel browser.** La scelta del tema (e la barra laterale compressa) stanno in
   `localStorage` (`so-theme`, `so-sidebar`): sono preferenze di visualizzazione, non credenziali, e
   cambiando browser o profilo ripartono da sole («sistema»). Con «sistema» il tema segue
@@ -1044,11 +1080,21 @@ codice e disponibile su `/v3/api-docs`.
   orchestrato e provato in locale; **non gira in CI** e nessun test dipende da n8n o da un modello.
   Si lavora solo su **PDF sintetici**: nessun documento reale va inviato a un provider esterno senza
   una valutazione di privacy, costi e trattamento dati.
-- **Interfaccia web: solo consultazione.** La SPA di questa versione legge fornitori, prodotti e
-  KPI e cerca in tutte le sezioni; non crea né modifica nulla. Richieste di offerta, offerte,
-  confronto, selezione, ordini, consegne, incidenti e gestione utenti nell'interfaccia arrivano
-  nella parte 2. La ricerca mostra richieste, ordini e incidenti come voci leggibili ma non
-  cliccabili finché quelle schermate non esistono.
+- **Interfaccia web: cosa resta alla parte 2b.** Dalla M14 l'interfaccia copre richieste di offerta,
+  offerte e confronto con selezione, ordini con approvazione; consegne, incidenti, gestione utenti
+  per gli amministratori e scrittura delle anagrafiche di fornitori e prodotti arrivano con M14.5.
+  In questa parte i fornitori e i prodotti si leggono soltanto.
+- **Ordine e offerta: collegamento ricordato dal browser.** L'API non ha una lettura «ordine
+  dell'offerta»: l'ordine si crea dall'offerta selezionata e restituisce il proprio identificativo.
+  La pagina ricorda in `localStorage` (`so-order-links`) gli ordini creati da quel browser, così
+  l'offerta selezionata offre «Apri ordine»; se l'ordine è stato creato altrove, «Crea ordine»
+  risponde `409 order_already_exists` col codice vero, e un collegamento non più valido porta al
+  `404 not_found` del dettaglio. Il legame non è un dato di dominio e non viene salvato altrove.
+- **Modifiche in più chiamate.** La modifica di una bozza di richiesta usa i tre `PUT` dell'API
+  (intestazione, righe, invitati) in sequenza, quella di un'offerta due (`PUT` e `PUT /lines`): se
+  una chiamata fallisce dopo una riuscita, la parte già salvata resta scritta e la pagina mostra
+  l'errore col codice vero; il form permette di ripetere il salvataggio. I campi numerici accettano
+  virgola o punto e inviano sempre numeri con il punto; i totali non sono mai nel payload.
 - **Cookie `Secure` e sviluppo locale.** In produzione il cookie del refresh è `Secure`; su
   `http://localhost` alcuni client HTTP non lo rimandano, quindi esiste il profilo Spring `dev`
   (o `SUPPLIEROPS_WEB_COOKIE_SECURE=false`). `SameSite=Strict` significa che il cookie non

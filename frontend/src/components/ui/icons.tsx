@@ -215,3 +215,42 @@ export function IconSearchEmpty(props: IconProps) {
     </Icon>
   );
 }
+
+/** Richieste di offerta: documento con righe. */
+export function IconRfq(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z" />
+      <path d="M14 3.5V8h4" />
+      <path d="M9 12h6M9 15.5h6" />
+    </Icon>
+  );
+}
+
+/** Ordini: documento con il segno di presa in carico. */
+export function IconOrders(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z" />
+      <path d="m8.75 10.5 2.25 2.25L15.25 8.5" />
+    </Icon>
+  );
+}
+
+/** Aggiungi: più. */
+export function IconPlus(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </Icon>
+  );
+}
+
+/** Rimuovi: meno. */
+export function IconMinus(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M5 12h14" />
+    </Icon>
+  );
+}

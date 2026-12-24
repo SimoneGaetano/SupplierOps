@@ -156,4 +156,73 @@ describe('SearchPanel', () => {
     expect(input).toBeInTheDocument();
     expect(screen.getByRole('search')).toBeInTheDocument();
   });
+
+  it('richieste e ordini sono collegati al dettaglio, «Vedi tutti» porta agli elenchi filtrati', async () => {
+    const user = userEvent.setup();
+    searchGlobalMock.mockResolvedValue(
+      response('officina', {
+        rfqs: {
+          total: 3,
+          items: [
+            {
+              id: 'rfq-1',
+              kind: 'RFQ',
+              label: 'RFQ-2026-000001',
+              detail: 'Servizi di officina',
+              status: 'SENT',
+            },
+          ],
+        },
+        orders: {
+          total: 1,
+          items: [
+            {
+              id: 'order-1',
+              kind: 'ORDER',
+              label: 'PO-2026-000001',
+              detail: 'Forniture Gamma S.r.l.',
+              status: 'APPROVED',
+            },
+          ],
+        },
+        incidents: {
+          total: 2,
+          items: [
+            {
+              id: 'incident-1',
+              kind: 'INCIDENT',
+              label: 'Ritardo nella consegna',
+              detail: null,
+              status: 'OPEN',
+            },
+          ],
+        },
+      }),
+    );
+    renderPanel();
+
+    await user.type(screen.getByLabelText('Ricerca globale'), 'officina');
+
+    expect(await screen.findByText('Richieste di offerta · 3')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'RFQ-2026-000001' })).toHaveAttribute(
+      'href',
+      '/rfqs/rfq-1',
+    );
+    expect(screen.getByRole('link', { name: 'Vedi tutte le richieste (3)' })).toHaveAttribute(
+      'href',
+      '/rfqs?q=officina',
+    );
+    expect(screen.getByRole('link', { name: 'PO-2026-000001' })).toHaveAttribute(
+      'href',
+      '/orders/order-1',
+    );
+    expect(screen.getByRole('link', { name: 'Vedi tutti gli ordini (1)' })).toHaveAttribute(
+      'href',
+      '/orders?q=officina',
+    );
+    // Gli incidenti restano voci leggibili senza collegamento finché non c'è la pagina (M14.5).
+    expect(screen.getByText('Ritardo nella consegna')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ritardo nella consegna' })).not.toBeInTheDocument();
+    expect(screen.getByText('… e altri 1 risultati')).toBeInTheDocument();
+  });
 });

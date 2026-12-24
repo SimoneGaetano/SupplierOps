@@ -5,10 +5,17 @@ import {
   formatBusinessDate,
   formatDays,
   formatInstant,
+  formatMoney,
   formatNumber,
+  formatQuantity,
   formatRatio,
   formatText,
 } from './format';
+
+/** Normalizza gli spazi unificatori che Intl mette attorno al simbolo di valuta. */
+function plain(value: string): string {
+  return value.replace(/[\u00a0\u202f]/g, ' ');
+}
 
 describe('formattazione', () => {
   it('mostra un valore assente come «—», mai come zero', () => {
@@ -16,6 +23,9 @@ describe('formattazione', () => {
     expect(formatRatio(undefined)).toBe(EMPTY_VALUE);
     expect(formatDays(null)).toBe(EMPTY_VALUE);
     expect(formatNumber(null)).toBe(EMPTY_VALUE);
+    expect(formatMoney(null)).toBe(EMPTY_VALUE);
+    expect(formatMoney(undefined)).toBe(EMPTY_VALUE);
+    expect(formatQuantity(null)).toBe(EMPTY_VALUE);
     expect(formatText(null)).toBe(EMPTY_VALUE);
     expect(formatText('   ')).toBe(EMPTY_VALUE);
     expect(formatBusinessDate(null)).toBe(EMPTY_VALUE);
@@ -27,12 +37,22 @@ describe('formattazione', () => {
     expect(formatRatio(0)).toBe('0,0%');
     expect(formatDays(0)).toBe('0,0 gg');
     expect(formatNumber(0)).toBe('0,0');
+    expect(plain(formatMoney(0, 'EUR'))).toBe('0,00 €');
   });
 
   it('formatta rapporti e giorni con i numeri italiani', () => {
     expect(formatRatio(0.5)).toBe('50,0%');
     expect(formatRatio(0.9567)).toBe('95,7%');
     expect(formatDays(2.25)).toBe('2,3 gg');
+  });
+
+  it('formatta importi e quantità: virgola solo in visualizzazione, numeri invariati', () => {
+    // La spaziatura delle migliaia dipende dai dati ICU di Node: qui conta la virgola decimale.
+    expect(plain(formatMoney(1234.5, 'EUR'))).toMatch(/^1\.?234,50 €$/);
+    expect(plain(formatMoney(0.1 + 0.2, 'EUR'))).toBe('0,30 €');
+    expect(formatQuantity(12.5)).toBe('12,5');
+    expect(formatQuantity(3)).toBe('3');
+    expect(formatQuantity(0.125)).toBe('0,125');
   });
 
   it('mostra le date di business come sono, senza conversione di fuso', () => {

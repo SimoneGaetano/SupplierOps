@@ -1,6 +1,6 @@
 # SupplierOps — Documento di progetto e roadmap
 
-**Versione:** 2.11  
+**Versione:** 2.12  
 **Lingua:** italiano (identificatori e terminologia tecnica in inglese)  
 **Stato:** riferimento di progetto. M0 chiude soltanto le decisioni necessarie per iniziare lo sviluppo; il resto si decide nella milestone in cui serve.
 
@@ -274,8 +274,8 @@ Ogni milestone viene pianificata quando è il momento di realizzarla, sulla base
 - **M12 — Ricerca globale (senza AI):** endpoint di ricerca con filtri e ordinamenti su fornitori, prodotti, RFQ, ordini e incidenti; l'esperienza "mentre scrivi" arriva con il frontend. Deterministica e testabile.
 - **M12.5 — Rifiniture backend:** piccoli debiti chiusi in blocco prima della UI, senza funzionalità nuove: regole dell'amministratore (niente auto-disattivazione né disattivazione dell'ultimo admin attivo), filtro di ricerca sull'elenco utenti, codici d'errore dedicati (conflitto di versione dell'offerta, vincolo di unicità fra ordine e offerta), generalizzazione del formato dei numeri leggibili, normalizzazione dello SKU.
 - **M13 — Frontend React/TypeScript/Tailwind (parte 1, fondamenta e consultazione):** applicazione servita dalla stessa origine dell'API; accesso con sessione nel cookie `HttpOnly` (access token solo in memoria) e protezione CSRF; layout, ricerca globale "mentre scrivi", anagrafiche di fornitori e prodotti, KPI. Include il fuso delle date di business configurabile lato server; il CORS non è necessario con la stessa origine.
-- **M13.5 — Redesign (aspetto e design system):** rifare la pelle dell'interfaccia senza funzionalità nuove: palette con tema chiaro, scuro e sistema; logo e loader di marca; struttura con barra laterale e ricerca globale; template di pagina (elenco, dettaglio, ricerca) e stati (caricamento, vuoto, errore); login a due colonne con le credenziali demo. Nessuna modifica al backend.
-- **M14 — Frontend (parte 2, flussi transazionali):** richieste di offerta, offerte e confronto, selezione, ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori.
+- **M13.5 — Redesign (aspetto e design system):** rifare la pelle dell'interfaccia senza funzionalità nuove: palette con tema chiaro, scuro e sistema; logo e loader di marca; struttura con barra laterale e ricerca globale; template di pagina (elenco, dettaglio, ricerca) e stati (caricamento, vuoto, errore); login a due colonne con le credenziali demo. Nessuna modifica al backend. **Chiusa il 23/12/2026** (commit `7c11feb` pushato in `main`, CI del push da confermare).
+- **M14 — Frontend (parte 2, flussi transazionali):** richieste di offerta, offerte e confronto, selezione, ordini con approvazione, consegne e incidenti, gestione utenti per gli amministratori. Eseguita in due parti: **M14** (dalla richiesta all'ordine approvato) e **M14.5** (consegne, incidenti, utenti, scrittura delle anagrafiche).
 - **Assistente in sola lettura (facoltativo, dopo M14):** risposte sui dati con fonti e un insieme di domande d'oro; non scrive e non decide (vedi §10). Il disegno — confini, formato delle fonti, domande d'oro e casi di rifiuto — si fissa subito dopo M12.
 - **Gestione documentale:** estensione successiva separata, soltanto se emerge un bisogno concreto.
 
@@ -315,7 +315,23 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-Il progetto è alla **M13.5 eseguita** (redesign dell'interfaccia, nessuna funzionalità nuova e
+Il progetto è alla **M14 chiusa** (eseguita il 23/12/2026 e verificata dalla chat di pianificazione;
+interfaccia web, parte 2a: dalla richiesta
+all'ordine approvato — elenco, creazione e modifica delle richieste di offerta con righe e
+fornitori invitati, invio, chiusura e annullamento; registrazione, dettaglio, modifica righe,
+presentazione e ritiro delle offerte; confronto neutro e selezione; ordini con invio in
+approvazione, approvazione o rifiuto con motivazione e annullamento; azioni secondo i ruoli —
+**nessuna modifica al backend**, **390 test** del backend invariati più
+**109 test** del frontend con Vitest e Testing Library, nessuna dipendenza npm nuova, nessun
+endpoint nuovo). **Commit dell'utente e push da fare: CI da verificare al primo push.**
+
+**Prossima azione: M14.5 — Frontend (parte 2b)**: consegne, incidenti, gestione utenti per gli
+amministratori, scrittura delle anagrafiche di fornitori e prodotti; poi l'assistente in sola
+lettura. Il backend è completo e non cambia.
+
+Prima: la **M13.5 chiusa** (redesign dell'interfaccia, eseguita il 22/12/2026 e verificata
+dalla chat di pianificazione il 23/12/2026; commit `7c11feb` pushato in `main`, CI del push da
+confermare; nessuna funzionalità nuova e
 nessuna modifica al backend: design system in variabili CSS con la palette presa dai colori della
 schermata di accesso — riferimento: grigi `#373737`/`#4B4B4B`/`#5A5A5A`/`#6E6E6E`, bianco, rame
 `#A9471F`, crema `#F9E9DF`, blu notte `#0B1220`; il tema scuro dell'app un gradino più cupo

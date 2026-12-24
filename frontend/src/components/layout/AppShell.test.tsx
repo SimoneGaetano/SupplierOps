@@ -25,16 +25,18 @@ function authValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue 
   };
 }
 
-function renderShell(auth: AuthContextValue = authValue()) {
+function renderShell(auth: AuthContextValue = authValue(), initialPath = '/suppliers') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
         <AuthContext.Provider value={auth}>
-          <MemoryRouter initialEntries={['/suppliers']}>
+          <MemoryRouter initialEntries={[initialPath]}>
             <Routes>
               <Route element={<AppShell />}>
                 <Route path="/suppliers" element={<div>Elenco fornitori</div>} />
+                <Route path="/rfqs" element={<div>Elenco richieste</div>} />
+                <Route path="/orders" element={<div>Elenco ordini</div>} />
                 <Route path="/" element={<div>Contenuto panoramica</div>} />
               </Route>
               <Route path="/login" element={<div>Schermata di accesso</div>} />
@@ -52,21 +54,41 @@ describe('AppShell', () => {
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('la barra laterale ha solo le voci esistenti e segnala quella attiva', () => {
+  it('la barra laterale ha i due gruppi, solo le voci esistenti, e segnala quella attiva', () => {
     renderShell();
 
     const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
     const links = Array.from(nav.querySelectorAll('a')).map((link) => link.textContent);
-    expect(links).toEqual(['Panoramica', 'Fornitori', 'Prodotti', 'KPI fornitori']);
+    expect(links).toEqual([
+      'Panoramica',
+      'Fornitori',
+      'Prodotti',
+      'KPI fornitori',
+      'Richieste di offerta',
+      'Ordini',
+    ]);
+    expect(within(nav).getByText('Generale')).toBeInTheDocument();
+    expect(within(nav).getByText('Approvvigionamento')).toBeInTheDocument();
 
     expect(screen.getByRole('link', { name: 'Fornitori' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Panoramica' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('main')).toHaveTextContent('Elenco fornitori');
 
-    // Nessuna voce verso pagine che non esistono in questa versione.
-    for (const missing of ['Richieste', 'Offerte', 'Ordini', 'Consegne', 'Incidenti', 'Utenti']) {
+    // Nessuna voce verso pagine che non esistono in questa versione (M14.5).
+    for (const missing of ['Offerte', 'Consegne', 'Incidenti', 'Utenti']) {
       expect(screen.queryByRole('link', { name: missing })).not.toBeInTheDocument();
     }
+  });
+
+  it('richieste di offerta e ordini sono nel gruppo Approvvigionamento, con la voce attiva', () => {
+    renderShell(authValue(), '/rfqs');
+
+    expect(screen.getByRole('link', { name: 'Richieste di offerta' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Ordini' })).toHaveAttribute('href', '/orders');
+    expect(screen.getByRole('main')).toHaveTextContent('Elenco richieste');
   });
 
   it('mostra il logo a colori in alto a sinistra in ogni schermata (sidebar e, sotto lg, barra in alto)', () => {
@@ -147,5 +169,11 @@ describe('AppShell', () => {
 
     expect(window.localStorage.getItem('so-sidebar')).toBe('collapsed');
     expect(screen.getByRole('button', { name: 'Espandi la barra laterale' })).toBeInTheDocument();
+    // A barra compressa restano le icone con il nome nel `title` (e per i lettori di schermo).
+    expect(screen.getByRole('link', { name: 'Richieste di offerta' })).toHaveAttribute(
+      'title',
+      'Richieste di offerta',
+    );
+    expect(screen.getByRole('link', { name: 'Ordini' })).toHaveAttribute('title', 'Ordini');
   });
 });

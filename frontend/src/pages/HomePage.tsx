@@ -1,7 +1,13 @@
 import { Link } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
-import { IconChart, IconProducts, IconSuppliers } from '../components/ui/icons';
+import {
+  IconChart,
+  IconOrders,
+  IconProducts,
+  IconRfq,
+  IconSuppliers,
+} from '../components/ui/icons';
 
 const AREAS = [
   {
@@ -17,6 +23,19 @@ const AREAS = [
     Icon: IconProducts,
   },
   {
+    to: '/rfqs',
+    title: 'Richieste di offerta',
+    description: 'Bozze, invio ai fornitori, offerte ricevute, confronto e selezione.',
+    Icon: IconRfq,
+  },
+  {
+    to: '/orders',
+    title: 'Ordini',
+    description:
+      "Ordini nati dall'offerta selezionata: invio in approvazione, approvazione, annullamento.",
+    Icon: IconOrders,
+  },
+  {
     to: '/reports',
     title: 'KPI fornitori',
     description: 'Quattro indicatori per fornitore, con numeratore e denominatore.',
@@ -27,8 +46,8 @@ const AREAS = [
 /**
  * Panoramica: saluto e collegamenti alle aree che esistono davvero.
  *
- * Nessun dato nuovo: i numeri stanno nelle schermate di elenco e dettaglio. Le aree della parte
- * transazionale non si annunciano come card finché non hanno una pagina.
+ * Nessun dato nuovo: i numeri stanno nelle schermate di elenco e dettaglio. Consegne, incidenti e
+ * utenti non hanno ancora una pagina (M14.5) e non si annunciano come card.
  */
 export function HomePage() {
   const { user } = useAuth();
@@ -40,8 +59,9 @@ export function HomePage() {
           Ciao, {user?.fullName ?? 'utente'}
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-text-muted">
-          Questa è la parte di consultazione di SupplierOps: apri la ricerca con Ctrl/⌘K per cercare
-          mentre scrivi fra fornitori, prodotti, richieste di offerta, ordini e incidenti.
+          Da qui gestisci il ciclo di approvvigionamento: richieste di offerta, confronto delle
+          offerte, selezione e ordini con approvazione. Apri la ricerca con Ctrl/⌘K per cercare
+          mentre scrivi fra fornitori, prodotti, richieste, ordini e incidenti.
         </p>
       </div>
 
@@ -62,8 +82,8 @@ export function HomePage() {
       </div>
 
       <p className="text-xs text-text-muted">
-        In questa versione si consulta soltanto: richieste di offerta, offerte, ordini, consegne,
-        incidenti e utenti si gestiranno nella parte successiva dell&apos;interfaccia.
+        Consegne, incidenti, gestione utenti per gli amministratori e scrittura delle anagrafiche
+        arriveranno con la parte successiva dell&apos;interfaccia.
       </p>
     </div>
   );
