@@ -231,9 +231,10 @@ public class SecurityConfig {
                         // modo, la pipeline dovrebbe autenticarsi come una persona, che è
                         // esattamente ciò che non deve accadere.
                         .requestMatchers("/api/v1/intake/**").permitAll()
-                        // Il cambio password è self-service: va dichiarato prima della regola
-                        // ADMIN su /api/v1/users/**, altrimenti un BUYER non potrebbe usarlo.
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/password").authenticated()
+                        // L'area personale (profilo, cambio password, preferenze, sessioni) è
+                        // self-service: va dichiarata prima della regola ADMIN su /api/v1/users/**,
+                        // altrimenti un BUYER non potrebbe usarla.
+                        .requestMatchers("/api/v1/users/me", "/api/v1/users/me/**").authenticated()
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                         // File della SPA e sue rotte: sono GET fuori da API, actuator e documentazione.
                         // La pagina è pubblica (mostra il login), i dati no: ogni chiamata a /api/v1/**

@@ -68,7 +68,7 @@ class RefreshTokenServiceTest {
     void issueStoresOnlyTheHashWithSevenDayExpiry() {
         ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
 
-        var issued = service.issue(userId, familyId);
+        var issued = service.issue(userId, familyId, "Mozilla/5.0 (TestBrowser/1.0)");
 
         verify(repository).save(captor.capture());
         RefreshToken saved = captor.getValue();
@@ -77,6 +77,8 @@ class RefreshTokenServiceTest {
         assertThat(saved.getFamilyId()).isEqualTo(familyId);
         assertThat(saved.getExpiresAt()).isEqualTo(NOW.plus(Duration.ofDays(7)));
         assertThat(saved.isRevoked()).isFalse();
+        assertThat(saved.getUserAgent()).isEqualTo("Mozilla/5.0 (TestBrowser/1.0)");
+        assertThat(saved.getLastUsedAt()).isEqualTo(NOW);
     }
 
     @Test
@@ -85,7 +87,7 @@ class RefreshTokenServiceTest {
         when(repository.findByTokenHashForUpdate(generator.hash(RAW_OLD_TOKEN)))
                 .thenReturn(Optional.of(current));
 
-        var rotated = service.rotate(RAW_OLD_TOKEN);
+        var rotated = service.rotate(RAW_OLD_TOKEN, null);
 
         assertThat(rotated).isPresent();
         assertThat(rotated.get().familyId()).isEqualTo(familyId);
@@ -104,6 +106,22 @@ class RefreshTokenServiceTest {
         assertThat(replacement.getFamilyId()).isEqualTo(familyId);
         assertThat(replacement.getTokenHash()).isEqualTo(generator.hash(rotated.get().rawToken()));
         assertThat(replacement.getExpiresAt()).isEqualTo(current.getExpiresAt());
+        assertThat(replacement.getLastUsedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void rotateKeepsTheSessionLabelAndUpdatesItWhenTheClientSendsANewOne() {
+        RefreshToken current = validToken();
+        current.labelWith("VecchioBrowser/1.0");
+        when(repository.findByTokenHashForUpdate(generator.hash(RAW_OLD_TOKEN)))
+                .thenReturn(Optional.of(current));
+
+        service.rotate(RAW_OLD_TOKEN, "NuovoBrowser/2.0");
+
+        ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(repository).save(captor.capture());
+        assertThat(captor.getValue().getUserAgent()).isEqualTo("NuovoBrowser/2.0");
+        assertThat(current.getUserAgent()).isEqualTo("VecchioBrowser/1.0");
     }
 
     @Test
@@ -115,7 +133,7 @@ class RefreshTokenServiceTest {
                 .thenReturn(Optional.of(revoked));
         when(repository.revokeFamily(familyId, RefreshTokenRevokedReason.REUSE_DETECTED, NOW)).thenReturn(1);
 
-        Optional<RefreshTokenService.RotatedRefreshToken> result = service.rotate(RAW_OLD_TOKEN);
+        Optional<RefreshTokenService.RotatedRefreshToken> result = service.rotate(RAW_OLD_TOKEN, null);
 
         assertThat(result).isEmpty();
         verify(repository).revokeFamily(familyId, RefreshTokenRevokedReason.REUSE_DETECTED, NOW);
@@ -130,7 +148,7 @@ class RefreshTokenServiceTest {
         when(repository.findByTokenHashForUpdate(generator.hash(RAW_OLD_TOKEN)))
                 .thenReturn(Optional.of(expired));
 
-        assertThat(service.rotate(RAW_OLD_TOKEN)).isEmpty();
+        assertThat(service.rotate(RAW_OLD_TOKEN, null)).isEmpty();
         verify(repository, never()).save(any());
     }
 
@@ -139,7 +157,7 @@ class RefreshTokenServiceTest {
         when(repository.findByTokenHashForUpdate(generator.hash("token-inesistente")))
                 .thenReturn(Optional.empty());
 
-        assertThat(service.rotate("token-inesistente")).isEmpty();
+        assertThat(service.rotate("token-inesistente", null)).isEmpty();
     }
 
     @Test

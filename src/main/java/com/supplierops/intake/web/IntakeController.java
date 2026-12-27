@@ -49,7 +49,7 @@ public class IntakeController {
     /**
      * Accetta i dati estratti da un documento e crea la bozza di offerta.
      *
-     * @param body corpo secondo il contratto di intake (vedi {@code docs/INTAKE.md})
+     * @param body corpo secondo il contratto di intake descritto nella documentazione OpenAPI
      * @param idempotencyKey hash SHA-256 del documento: identifica la chiamata ripetuta
      * @return {@code 201} con la bozza creata, {@code 200} se era già stata creata da questa chiave
      */

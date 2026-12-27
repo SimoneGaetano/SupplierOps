@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { listProducts } from '../api/endpoints';
+import { usePermissions } from '../auth/usePermissions';
 import { Badge } from '../components/ui/Badge';
+import { LinkButton } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Field } from '../components/ui/Field';
-import { IconSearchEmpty } from '../components/ui/icons';
+import { IconPlus, IconSearchEmpty } from '../components/ui/icons';
 import { Input, Select } from '../components/ui/Input';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
@@ -15,8 +17,8 @@ import { ProblemAlert } from '../components/ui/ProblemAlert';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
+import { useDefaultPageSize } from '../preferences/useUserPreferences';
 
-const PAGE_SIZE = 10;
 const UNITS = ['', 'PIECE', 'KG', 'LITRE', 'METRE', 'BOX', 'PACK'];
 
 /**
@@ -26,6 +28,8 @@ const UNITS = ['', 'PIECE', 'KG', 'LITRE', 'METRE', 'BOX', 'PACK'];
  * porta il «Vedi tutti i prodotti» della ricerca globale.
  */
 export function ProductsPage() {
+  const { canWrite } = usePermissions();
+  const pageSize = useDefaultPageSize();
   const [searchParams] = useSearchParams();
   const queryFromUrl = (searchParams.get('q') ?? '').trim();
   const [qInput, setQInput] = useState(queryFromUrl);
@@ -41,14 +45,14 @@ export function ProductsPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, activeFilter, unit, sort]);
+  }, [q, activeFilter, unit, sort, pageSize]);
 
   const query = useQuery({
-    queryKey: ['products', { page, q, activeFilter, unit, sort }],
+    queryKey: ['products', { page, q, activeFilter, unit, sort, pageSize }],
     queryFn: () =>
       listProducts({
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         q: q || undefined,
         active: activeFilter === '' ? undefined : activeFilter === 'true',
         unitOfMeasure: unit || undefined,
@@ -68,13 +72,21 @@ export function ProductsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Prodotti"
-        description="Catalogo condiviso, in sola lettura."
+        description="Catalogo condiviso con SKU, unità di misura e stato."
         badge={query.data && <Badge tone="neutral">{query.data.totalElements} totali</Badge>}
+        actions={
+          canWrite && (
+            <LinkButton to="/products/new" variant="primary" size="sm">
+              <IconPlus className="size-4" />
+              Nuovo prodotto
+            </LinkButton>
+          )
+        }
       />
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <Field htmlFor="products-q" label="Cerca per SKU o nome" className="sm:col-span-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+          <Field htmlFor="products-q" label="Cerca per SKU o nome" className="md:col-span-2">
             <Input
               id="products-q"
               type="search"

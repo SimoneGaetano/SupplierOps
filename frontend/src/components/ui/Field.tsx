@@ -20,17 +20,17 @@ interface FieldProps {
  */
 export function Field({ htmlFor, label, error, hint, className, children }: FieldProps) {
   return (
-    <div className={cx('space-y-1.5', className)}>
-      <label htmlFor={htmlFor} className="block text-xs font-medium text-text-muted">
+    <div className={cx('space-y-2 sm:space-y-1.5', className)}>
+      <label htmlFor={htmlFor} className="block text-base font-medium text-text-muted sm:text-xs">
         {label}
       </label>
       {children}
       {error ? (
-        <p id={`${htmlFor}-error`} className="text-xs text-danger">
+        <p id={`${htmlFor}-error`} className="text-sm text-danger sm:text-xs">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-text-muted">{hint}</p>
+        <p className="text-sm text-text-muted sm:text-xs">{hint}</p>
       ) : null}
     </div>
   );

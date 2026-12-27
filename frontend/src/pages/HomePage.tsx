@@ -1,12 +1,15 @@
 import { Link } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
+import { usePermissions } from '../auth/usePermissions';
 import {
   IconChart,
+  IconIncidents,
   IconOrders,
   IconProducts,
   IconRfq,
   IconSuppliers,
+  IconUsers,
 } from '../components/ui/icons';
 
 const AREAS = [
@@ -32,8 +35,14 @@ const AREAS = [
     to: '/orders',
     title: 'Ordini',
     description:
-      "Ordini nati dall'offerta selezionata: invio in approvazione, approvazione, annullamento.",
+      "Ordini nati dall'offerta selezionata: approvazione, consegne registrate e incidenti.",
     Icon: IconOrders,
+  },
+  {
+    to: '/incidents',
+    title: 'Incidenti',
+    description: 'Contestazioni degli ordini: si aprono dall’ordine e si chiudono con una nota.',
+    Icon: IconIncidents,
   },
   {
     to: '/reports',
@@ -43,14 +52,24 @@ const AREAS = [
   },
 ];
 
+const ADMIN_AREA = {
+  to: '/users',
+  title: 'Utenti',
+  description: 'Elenco, creazione e modifica di ruoli e attivazione (solo amministratori).',
+  Icon: IconUsers,
+};
+
 /**
- * Panoramica: saluto e collegamenti alle aree che esistono davvero.
+ * Panoramica: saluto e collegamenti alle aree esistenti.
  *
- * Nessun dato nuovo: i numeri stanno nelle schermate di elenco e dettaglio. Consegne, incidenti e
- * utenti non hanno ancora una pagina (M14.5) e non si annunciano come card.
+ * Nessun dato nuovo: i numeri stanno nelle schermate di elenco e dettaglio. La card «Utenti»
+ * compare solo all'amministratore; le consegne non hanno una card perché si leggono e si
+ * registrano dall'ordine.
  */
 export function HomePage() {
   const { user } = useAuth();
+  const { isAdmin } = usePermissions();
+  const areas = isAdmin ? [...AREAS, ADMIN_AREA] : AREAS;
 
   return (
     <div className="space-y-8">
@@ -59,14 +78,15 @@ export function HomePage() {
           Ciao, {user?.fullName ?? 'utente'}
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-text-muted">
-          Da qui gestisci il ciclo di approvvigionamento: richieste di offerta, confronto delle
-          offerte, selezione e ordini con approvazione. Apri la ricerca con Ctrl/⌘K per cercare
-          mentre scrivi fra fornitori, prodotti, richieste, ordini e incidenti.
+          Da qui gestisci il ciclo di approvvigionamento: anagrafiche, richieste di offerta,
+          confronto delle offerte, selezione, ordini con approvazione, consegne e incidenti. Apri la
+          ricerca con Ctrl/⌘K per cercare mentre scrivi fra fornitori, prodotti, richieste, ordini e
+          incidenti.
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {AREAS.map(({ to, title, description, Icon }) => (
+        {areas.map(({ to, title, description, Icon }) => (
           <Link
             key={to}
             to={to}
@@ -80,11 +100,6 @@ export function HomePage() {
           </Link>
         ))}
       </div>
-
-      <p className="text-xs text-text-muted">
-        Consegne, incidenti, gestione utenti per gli amministratori e scrittura delle anagrafiche
-        arriveranno con la parte successiva dell&apos;interfaccia.
-      </p>
     </div>
   );
 }

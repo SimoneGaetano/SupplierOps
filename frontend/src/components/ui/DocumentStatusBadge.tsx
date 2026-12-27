@@ -1,6 +1,13 @@
-import type { FulfillmentStatus, OfferStatus, OrderStatus, RfqStatus } from '../../api/types';
+import type {
+  FulfillmentStatus,
+  IncidentStatus,
+  OfferStatus,
+  OrderStatus,
+  RfqStatus,
+} from '../../api/types';
 import {
   FULFILLMENT_STATUS,
+  INCIDENT_STATUS,
   OFFER_STATUS,
   ORDER_STATUS,
   RFQ_STATUS,
@@ -30,4 +37,9 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
 /** Stato di adempimento di un ordine (derivato dalle quantità), in italiano. */
 export function FulfillmentStatusBadge({ status }: { status: FulfillmentStatus }) {
   return <DocumentBadge meta={FULFILLMENT_STATUS[status]} />;
+}
+
+/** Stato di una contestazione (aperta, risolta o respinta), in italiano. */
+export function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
+  return <DocumentBadge meta={INCIDENT_STATUS[status]} />;
 }

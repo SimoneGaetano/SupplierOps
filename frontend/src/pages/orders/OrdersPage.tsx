@@ -18,8 +18,7 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { formatInstant, formatMoney } from '../../lib/format';
 import { ORDER_STATUS, ORDER_STATUSES } from '../../lib/status';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
-
-const PAGE_SIZE = 10;
+import { useDefaultPageSize } from '../../preferences/useUserPreferences';
 
 /**
  * Elenco degli ordini: filtro `q` (numero o fornitore), stato di approvazione, ordinamento e
@@ -28,6 +27,7 @@ const PAGE_SIZE = 10;
  * dall'indirizzo (`/orders?q=…`), dove porta il «Vedi tutti gli ordini» della ricerca globale.
  */
 export function OrdersPage() {
+  const pageSize = useDefaultPageSize();
   const [searchParams] = useSearchParams();
   const queryFromUrl = (searchParams.get('q') ?? '').trim();
   const [qInput, setQInput] = useState(queryFromUrl);
@@ -42,14 +42,14 @@ export function OrdersPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, statusFilter, sort]);
+  }, [q, statusFilter, sort, pageSize]);
 
   const query = useQuery({
-    queryKey: ['orders', { page, q, statusFilter, sort }],
+    queryKey: ['orders', { page, q, statusFilter, sort, pageSize }],
     queryFn: () =>
       listOrders({
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         q: q || undefined,
         status: statusFilter === '' ? undefined : (statusFilter as OrderStatus),
         sort,
@@ -72,8 +72,8 @@ export function OrdersPage() {
       />
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field htmlFor="orders-q" label="Cerca per numero o fornitore" className="sm:col-span-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <Field htmlFor="orders-q" label="Cerca per numero o fornitore" className="md:col-span-2">
             <Input
               id="orders-q"
               type="search"

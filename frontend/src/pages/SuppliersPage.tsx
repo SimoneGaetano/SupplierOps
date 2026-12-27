@@ -3,11 +3,13 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { listSuppliers } from '../api/endpoints';
+import { usePermissions } from '../auth/usePermissions';
 import { Badge } from '../components/ui/Badge';
+import { LinkButton } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Field } from '../components/ui/Field';
-import { IconSearchEmpty } from '../components/ui/icons';
+import { IconPlus, IconSearchEmpty } from '../components/ui/icons';
 import { Input, Select } from '../components/ui/Input';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
@@ -16,8 +18,7 @@ import { TableSkeleton } from '../components/ui/Skeleton';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { formatText } from '../lib/format';
 import { useDebouncedValue } from '../lib/useDebouncedValue';
-
-const PAGE_SIZE = 10;
+import { useDefaultPageSize } from '../preferences/useUserPreferences';
 
 /**
  * Elenco fornitori: filtro `q`, stato attivo/inattivo, ordinamento e paginazione.
@@ -28,6 +29,8 @@ const PAGE_SIZE = 10;
  * che porta il «Vedi tutti» della ricerca globale.
  */
 export function SuppliersPage() {
+  const { canWrite } = usePermissions();
+  const pageSize = useDefaultPageSize();
   const [searchParams] = useSearchParams();
   const queryFromUrl = (searchParams.get('q') ?? '').trim();
   const [qInput, setQInput] = useState(queryFromUrl);
@@ -42,14 +45,14 @@ export function SuppliersPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, activeFilter, sort]);
+  }, [q, activeFilter, sort, pageSize]);
 
   const query = useQuery({
-    queryKey: ['suppliers', { page, q, activeFilter, sort }],
+    queryKey: ['suppliers', { page, q, activeFilter, sort, pageSize }],
     queryFn: () =>
       listSuppliers({
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         q: q || undefined,
         active: activeFilter === '' ? undefined : activeFilter === 'true',
         sort,
@@ -67,13 +70,21 @@ export function SuppliersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Fornitori"
-        description="Anagrafica condivisa, in sola lettura."
+        description="Anagrafica condivisa con contatti e stato attivo/inattivo."
         badge={query.data && <Badge tone="neutral">{query.data.totalElements} totali</Badge>}
+        actions={
+          canWrite && (
+            <LinkButton to="/suppliers/new" variant="primary" size="sm">
+              <IconPlus className="size-4" />
+              Nuovo fornitore
+            </LinkButton>
+          )
+        }
       />
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field htmlFor="suppliers-q" label="Cerca per nome o P.IVA" className="sm:col-span-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <Field htmlFor="suppliers-q" label="Cerca per nome o P.IVA" className="md:col-span-2">
             <Input
               id="suppliers-q"
               type="search"

@@ -6,17 +6,16 @@ Progetto portfolio per candidature **Junior Java Backend Developer**: monolite m
 PostgreSQL, migrazioni versionate e test su database reale. Dalla M13 ha anche un'**interfaccia
 web** (SPA React/TypeScript/Tailwind) servita dalla stessa origine dell'API.
 
-**Stato attuale: M14 — Interfaccia web, parte 2a (dalla richiesta all'ordine approvato)** (23/12/2026):
+**Stato attuale: M14.5 — Interfaccia web, parte 2b (completamento operativo)** (25/12/2026):
 l'interfaccia web — SPA React/TypeScript/Tailwind servita dall'applicazione Spring sulla stessa
 origine, con sessione sicura (refresh token in cookie `HttpOnly`, access token solo in memoria,
-protezione CSRF), ricerca globale «mentre scrivi», temi chiaro/scuro/sistema e anagrafiche di
-fornitori e prodotti — aggiunge i **flussi transazionali**: richieste di offerta (elenco, creazione
-e modifica bozza con righe e fornitori invitati, invio, chiusura, annullamento), offerte
-(registrazione, dettaglio, modifica righe, presentazione, ritiro), **confronto neutro e selezione**,
-**ordini** (creazione dall'offerta selezionata, invio in approvazione, approvazione o rifiuto con
-motivo, annullamento) con le azioni secondo i ruoli. Il backend non cambia. Consegne, incidenti,
-gestione utenti per gli amministratori e scrittura delle anagrafiche arrivano con M14.5. Vedi
-«Interfaccia web».
+protezione CSRF), ricerca globale «mentre scrivi», temi chiaro/scuro/sistema, flussi transazionali
+(richieste di offerta, offerte e confronto, ordini con approvazione) — si completa con **consegne**
+(registrazione su ordini approvati, elenco nell'ordine, dettaglio), **incidenti** (elenco,
+dettaglio, apertura dall'ordine, chiusura con nota obbligatoria), **gestione utenti per gli
+amministratori** e **cambio password**, **scrittura delle anagrafiche** di fornitori (con contatti)
+e prodotti. Il backend non cambia: le regole e i permessi restano sul server. Vedi «Interfaccia
+web».
 
 Il backend espone l'autenticazione JWT
 con refresh token ruotati e revocabili, la gestione utenti riservata agli amministratori, le due
@@ -31,7 +30,7 @@ dal server, ciclo `DRAFT → PENDING_APPROVAL → APPROVED | REJECTED` con appro
 livello riservata a un `PROCUREMENT_MANAGER` **diverso da chi ha creato l'ordine**), **consegne**,
 **incidenti** e **KPI per fornitore** con numeratore e denominatore esposti.
 
-In questa milestone il backend è stato reso **verificabile end-to-end e documentato**: OpenAPI e
+Il backend è **verificabile end-to-end e documentato**: OpenAPI e
 Swagger UI sono attivi di default (spegnibili con `SPRINGDOC_ENABLED=false`, schema `bearer`
 dichiarato), un test unico percorre l'intero ciclo dalla creazione del fornitore ai KPI finali, una
 matrice di sicurezza copre tutte le aree, il `415` usa lo stesso formato `ProblemDetail` degli altri
@@ -55,7 +54,7 @@ denominatore, e **un denominatore zero vale `null`, non `0`**. Fornitori e prodo
 cancellano: si disattivano; offerte e ordini non si cancellano: si ritirano o si annullano. La
 scrittura è riservata a `PROCUREMENT_MANAGER` e `BUYER`, con il `BUYER` limitato ai propri documenti;
 `VIEWER` e `ADMIN` leggono tutto e non approvano. Lo schema è gestito da Flyway su PostgreSQL 18
-(migrazioni `V1`–`V9`). Il piano completo è in `TASK.md`.
+(migrazioni `V1`–`V10`). Il piano completo è in `TASK.md`.
 
 Dalla M11 esiste anche un **intake da documento**: un endpoint dedicato riceve i dati *estratti* da
 un documento commerciale e crea una **bozza** di offerta (`source=INTAKE`), con idempotenza e
@@ -161,15 +160,19 @@ già composto). Nessuna barra di progresso: il tempo di avvio del servizio non �
 browser. Se in una schermata una richiesta resta in attesa oltre quattro secondi compare l'avviso «Il
 servizio si sta riattivando…», che sparisce da solo quando la risposta arriva.
 
-**Struttura.** Barra laterale con due gruppi: **Generale** (Panoramica, Fornitori, Prodotti, KPI
-fornitori) e **Approvvigionamento** (Richieste di offerta, Ordini), comprimibile a sole icone e a
-scomparsa su schermo stretto (pannello con la X per chiuderlo); in fondo l'utente con i ruoli e
-l'uscita, in alto a destra il tasto del tema. Solo le aree che esistono: consegne, incidenti e utenti
-arrivano con M14.5. In alto la **ricerca globale** si apre con **Ctrl/⌘K** (o dal pulsante): pannello
-con campo, chip di sezione (Tutte, Fornitori, Prodotti, RFQ, Ordini, Incidenti, inviati all'API come
-`types`) e le cinque sezioni con i totali. Le voci di fornitori, prodotti, richieste e ordini aprono
-il dettaglio; «Vedi tutti» porta all'elenco filtrato con lo stesso `q` (gli incidenti restano senza
-collegamento finché non c'è la pagina). Le schermate condividono lo stesso stampo — intestazione,
+**Struttura.** Barra laterale con tre gruppi: **Generale** (Panoramica, Fornitori, Prodotti, KPI
+fornitori), **Approvvigionamento** (Richieste di offerta, Ordini, Incidenti) e **Amministrazione**
+(Utenti, solo per chi ha il ruolo `ADMIN`), comprimibile a sole icone e a scomparsa su schermo
+stretto (pannello con la X per chiuderlo); in fondo l'utente con i ruoli, il collegamento «Cambia
+password» e l'uscita, in alto a destra il tasto del tema. Solo le aree che esistono: le consegne non
+hanno una voce di menu perché l'API non offre un elenco generale — si registrano dall'ordine
+approvato e si leggono nella pagina dell'ordine e in `/deliveries/:id`. In alto la **ricerca
+globale** si apre con **Ctrl/⌘K** (o dal pulsante): pannello con campo, chip di sezione (Tutte,
+Fornitori, Prodotti, RFQ, Ordini, Incidenti, inviati all'API come `types`) e le cinque sezioni con i
+totali. Le voci di fornitori, prodotti, richieste, ordini e incidenti aprono il dettaglio; «Vedi
+tutti» porta all'elenco filtrato con lo stesso `q` per fornitori, prodotti, richieste e ordini
+(l'elenco incidenti non accetta un filtro testuale e resta il conteggio del resto). Le schermate
+condividono lo stesso stampo — intestazione,
 filtri in una scheda, risultati, paginazione — con skeleton durante il caricamento, stato vuoto con
 l'azione per togliere i filtri ed errori che mostrano il **codice reale** dell'API (`internal_error`,
 `not_found`, `version_conflict`, `self_approval_forbidden`, …) con il pulsante «Riprova». Le azioni
@@ -193,26 +196,30 @@ accesso (`/login`); le credenziali demo sono le stesse della sezione «Demo» (p
 `buyer@demo.supplierops.example` / `Demo-Password-2026!`). Swagger UI resta su
 `/swagger-ui/index.html`. Il primo accesso può richiedere il cold start descritto in «Demo».
 
-**Che cosa si può fare in questa versione** (parte 1 e parte 2a):
+**Che cosa si può fare in questa versione** (tutto il ciclo core, dalla consultazione alla
+scrittura):
 
 | Area | Che cosa si trova |
 |---|---|
-| Accesso | login con le credenziali demo (o con «Usa credenziali demo»), uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
-| Tema | chiaro, scuro o sistema, con la preferenza ricordata dal browser; il tema si applica prima del primo paint |
-| Ricerca globale | pannello aperto con Ctrl/⌘K in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto, mai prima di 2 caratteri) chiama `GET /api/v1/search`, con chip di sezione (`types`), cinque sezioni con i totali, «nessun risultato», «Vedi tutti» verso l'elenco filtrato (`?q=`) e gli errori dell'API che non rompono la pagina; la pagina `/search?q=…` mostra lo stesso pannello; richieste e ordini aprono il dettaglio |
-| Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti (sola lettura) |
-| Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio (sola lettura) |
+| Accesso | login con le credenziali demo (o con «Usa credenziali demo»), occhietto per mostrare la password, uscita, ricostruzione della sessione ricaricando la pagina; senza sessione ogni rotta protetta porta al login |
+| Tema | chiaro, scuro o sistema: la preferenza è salvata per utente (`PATCH /api/v1/users/me/preferences`) e tenuta in copia locale per applicarla prima del primo paint; il tasto unico in barra in alto la cambia e salva subito, mentre il selettore a tre vie in «Account e impostazioni» si conferma con «Salva modifiche» insieme a barra laterale e righe per pagina |
+| Ricerca globale | pannello aperto con Ctrl/⌘K in tutte le schermate: mentre si scrive (attesa dopo l'ultimo tasto; parte già dal primo carattere, anche una sola lettera) chiama `GET /api/v1/search` per i record, con chip di sezione (`types`), cinque sezioni con i totali, «nessun risultato», «Vedi tutti» verso l'elenco filtrato (`?q=`) e gli errori dell'API che non rompono la pagina; in più cerca nel browser **pagine e sezioni dell'app** (`Pagine e impostazioni`: per esempio «impostazioni», «cambio password», «tema», «sessioni attive», «utenti» solo per gli amministratori) e porta alla pagina o alla sezione indicata; la pagina `/search?q=…` mostra lo stesso pannello; richieste, ordini e incidenti aprono il dettaglio (per gli incidenti non c'è «Vedi tutti»: l'elenco non ha un filtro testuale) |
+| Fornitori | elenco con filtro `q`, stato attivo/inattivo, ordinamento e paginazione; dettaglio con i contatti; per `PROCUREMENT_MANAGER` e `BUYER`: creazione, modifica, disattivazione/riattivazione, aggiunta e modifica dei contatti, eliminazione di un contatto con conferma (è l'unico dato che si cancella davvero: un recapito, non un fatto storico) |
+| Prodotti | elenco con filtro `q`, stato, unità di misura, ordinamento e paginazione; dettaglio; per `PROCUREMENT_MANAGER` e `BUYER`: creazione e modifica con SKU (salvato in maiuscolo), unità di misura e disattivazione/riattivazione |
 | KPI | elenco per fornitore e dettaglio con numeratore e denominatore; un valore `null` (denominatore zero) si vede come «—», mai come `0`; le date di business si vedono come date (`gg/mm/aaaa`) |
 | Richieste di offerta | elenco con filtro `q` (numero o titolo), stato, ordinamento e paginazione; creazione in bozza con titolo, descrizione, scadenza, righe (prodotto attivo, quantità, nota) e fornitori invitati attivi; dettaglio con righe, invitati e offerte ricevute; modifica della bozza (intestazione, righe, invitati); invio, chiusura e annullamento con conferma; «Registra offerta» e «Confronta offerte» |
 | Offerte e confronto | registrazione di un'offerta per un fornitore invitato (valuta `EUR`, validità, nota e per ogni riga della richiesta prezzo unitario, giorni di consegna e nota); dettaglio con stato, fonte «Da documento» e riferimento per le bozze create dall'intake, righe, totale, validità e «Scaduta»; modifica righe della bozza; presentazione e ritiro con conferma; **confronto neutro** in matrice righe × offerte (prezzi, tempi, totali, stato, scadenza) senza classifica e **selezione** con conferma (solo offerte presentate e non scadute) |
 | Ordini | elenco con filtro `q` (numero o fornitore), stato, ordinamento e paginazione; creazione dall'offerta selezionata con il solo `offerId` (i totali li calcola il server); dettaglio con snapshot delle righe, totali, riferimenti a richiesta e offerta, date e approvazione; «Invia in approvazione», «Approva» e «Rifiuta» con motivazione obbligatoria, «Annulla ordine» (l'annullamento di un ordine con consegne risponde `409 order_has_deliveries`) |
-| Ruoli | le azioni di scrittura compaiono a `PROCUREMENT_MANAGER` e `BUYER`; `VIEWER` e `ADMIN` leggono soltanto; «Approva» e «Rifiuta» solo a `PROCUREMENT_MANAGER`. Chi ha creato l'ordine non può approvarlo: l'interfaccia non conosce il creatore e mostra il codice vero `self_approval_forbidden` |
+| Consegne | nel dettaglio dell'ordine: elenco delle consegne con data, righe e quantità totale; per `PROCUREMENT_MANAGER` e `BUYER` su un ordine **approvato**: «Registra consegna» con una riga per riga dell'ordine (ordinata, ricevuta, residuo) e invio delle sole righe compilate; dettaglio `/deliveries/:id` con le quantità di quella consegna. Un'eccedenza risponde `409 quantity_exceeds_ordered`, un ordine non approvato `409 order_not_deliverable` |
+| Incidenti | elenco `/incidents` con filtri per stato e tipo, ordinamento e paginazione; dettaglio `/incidents/:id` con tipo, ordine, consegna contestata (con link), chi e quando ha aperto e chiuso, nota di chiusura; per chi scrive, su un incidente aperto: «Segna come risolto» e «Respingi» con **nota obbligatoria** (`409 resolution_note_required`); apertura dall'ordine con tipo, descrizione e consegna facoltativa |
+| Utenti (ADMIN) | `/users` con filtro `q` sulla email e sul nome, ordinamento e paginazione; la modifica di ruoli e attivazione si apre in una finestra (chiusa da Esc) e la disattivazione chiede conferma; un admin non può disattivare se stesso e nessuna operazione può lasciare il sistema senza admin attivi (`409 self_deactivation_forbidden` e `409 last_admin_protected`); `/users/new` con email, nome, password di almeno 12 caratteri e almeno un ruolo. A chi non è amministratore la pagina dice che è riservata e non chiama l'API |
+| Account e impostazioni | la riga utente in fondo alla barra laterale (pallino con le iniziali e nome) apre `/settings`: **profilo** (si modifica il nome con `PATCH /api/v1/users/me`, il resto in sola lettura, sintesi dei permessi del ruolo, collegamento a `/users` solo per gli amministratori), **aspetto e interfaccia** (tema a tre vie, barra laterale espansa o compressa, righe per pagina di default 10/20/50 — scelte nel modulo e salvate insieme per utente), **sicurezza** (cambio password con avviso di revoca e ritorno al login con conferma, **sessioni attive** con «Questa sessione», date e revoca singola o di tutte le altre dopo conferma). **Ogni sezione ha il proprio salvataggio**: «Salva modifiche» nel profilo, «Salva modifiche» in aspetto (un solo `PATCH` per le tre preferenze e «Annulla» per tornare ai valori salvati; il tema si applica solo dopo il salvataggio), «Cambia password» nella sicurezza |
+| Ruoli | le azioni di scrittura compaiono a `PROCUREMENT_MANAGER` e `BUYER`; `VIEWER` e `ADMIN` leggono soltanto; «Approva» e «Rifiuta» solo a `PROCUREMENT_MANAGER`; la gestione utenti solo ad `ADMIN`. Chi ha creato l'ordine non può approvarlo: l'interfaccia non conosce il creatore e mostra il codice vero `self_approval_forbidden`; la pagina `/users` è riservata agli amministratori (per gli altri è il server a rispondere `403 access_denied` alle chiamate dirette) |
 | Rotta sconosciuta | pagina «non trovata» dentro la struttura dell'applicazione |
 
-Restano per la parte 2b (M14.5): consegne, incidenti, gestione utenti per gli amministratori e
-scrittura delle anagrafiche di fornitori e prodotti. Le azioni sui documenti sono sempre validate
-dal backend: l'interfaccia nasconde i pulsanti che il ruolo non consente, ma il server resta
-l'autorità su permessi, stati e ambito dei record («solo proprie» per il `BUYER`).
+Le azioni sui documenti sono sempre validate dal backend: l'interfaccia nasconde i pulsanti e le
+voci che il ruolo non consente, ma il server resta l'autorità su permessi, stati, quantità e ambito
+dei record («solo proprie» per il `BUYER`), e gli errori arrivano con il loro codice vero.
 
 **Sessione del browser.** Il login della pagina usa gli endpoint dedicati
 `/api/v1/auth/web/login`, `/refresh` e `/logout` (più `GET /api/v1/auth/web/csrf` per il bootstrap
@@ -272,7 +279,7 @@ il frontend: `npm run build` da solo produce `frontend/dist`.
 | `npm run dev` | server di sviluppo con proxy verso l'API |
 | `npm run lint` | ESLint (TypeScript, React) |
 | `npm run format:check` / `npm run format` | Prettier |
-| `npm run test` | Vitest + Testing Library (login, ricerca con debounce e minimo 2 caratteri, guardia delle rotte, `null` → «—») |
+| `npm run test` | Vitest + Testing Library (login, ricerca con debounce e dal primo carattere, guardia delle rotte, `null` → «—») |
 | `npm run build` | controllo dei tipi (`tsc --noEmit`) e build Vite in `dist/` |
 
 La CI ha due job: `build` (Maven, `./mvnw -B verify`) e `frontend` (`npm ci`, lint, formato, test,
@@ -400,7 +407,8 @@ Per il **percorso manuale con il modello** (facoltativo; non serve al form/repla
 `docker run` una delle due configurazioni:
 
 ```powershell
-# opzione A: provider cloud compatibile OpenAI (EXTRACTION_PROVIDER=cloud è il default)
+# opzione A: provider cloud con API compatibile Anthropic Messages (EXTRACTION_PROVIDER=cloud è il default)
+# il workflow manda gli header x-api-key (dalla chiave) e anthropic-version: 2023-06-01
 -e EXTRACTION_MODEL=<modello> -e EXTRACTION_CLOUD_URL=<url> -e EXTRACTION_CLOUD_API_KEY=<chiave>
 # opzione B: Ollama locale
 -e EXTRACTION_PROVIDER=ollama -e EXTRACTION_MODEL=qwen2.5-coder:7b `
@@ -746,7 +754,12 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `POST /api/v1/auth/web/logout` | cookie di sessione + CSRF | `204`: revoca la famiglia, cancella i cookie di sessione e CSRF |
 | `GET /api/v1/auth/web/csrf` | pubblico | `204` con il cookie `XSRF-TOKEN` leggibile dal client (bootstrap dopo un ricaricamento) |
 | `GET /api/v1/auth/me` | autenticato | profilo e ruoli |
-| `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca le sessioni |
+| `PATCH /api/v1/users/me` | autenticato | modifica il proprio nome (`fullName`, 1–150 caratteri dopo il trim); email, ruoli e stato attivo non sono modificabili da qui |
+| `PUT /api/v1/users/me/password` | autenticato | richiede la password attuale e revoca tutte le sessioni (`400 invalid_current_password`, `400 weak_password`) |
+| `GET/PATCH /api/v1/users/me/preferences` | autenticato | preferenze per utente: tema (`LIGHT`/`DARK`/`SYSTEM`), barra laterale compressa, righe per pagina (`10`/`20`/`50`); valori di default per chi non ha ancora salvato, `PATCH` parziale con upsert |
+| `GET /api/v1/users/me/sessions` | autenticato | sessioni attive (famiglie di refresh token non revocate e non scadute): `id`, `userAgent`, `createdAt`, `lastUsedAt`, `expiresAt`, `current` (quella da cui arriva la richiesta, dal claim `sid` dell'access token); mai token né hash |
+| `DELETE /api/v1/users/me/sessions/{id}` | autenticato | revoca una propria sessione (`204`); una sessione altrui o inesistente risponde `404`, mai `403` |
+| `DELETE /api/v1/users/me/sessions/others` | autenticato | revoca tutte le proprie sessioni tranne quella corrente (`204`) |
 | `GET/POST /api/v1/users`, `PATCH /api/v1/users/{id}` | ADMIN | elenco con `q` (email, nome) e ordinamento in whitelist; niente reset password né cancellazione. Un admin non può disattivare se stesso (`409 self_deactivation_forbidden`) né lasciare il sistema senza admin attivi, disattivandolo o togliendogli il ruolo (`409 last_admin_protected`) |
 | `GET /api/v1/suppliers`, `GET /api/v1/suppliers/{id}` | tutti i ruoli autenticati | lista paginata con `q` e `active`; il dettaglio include i contatti |
 | `POST /api/v1/suppliers`, `PATCH /api/v1/suppliers/{id}` | `PROCUREMENT_MANAGER`, `BUYER` | la P.IVA è normalizzata e unica; nessun `DELETE`: si usa `active=false` |
@@ -776,7 +789,7 @@ Invoke-RestMethod 'http://localhost:8080/api/v1/reports/suppliers/<uuid-fornitor
 | `GET /api/v1/reports/suppliers/{id}` | tutti i ruoli autenticati | le quattro metriche più i conteggi che le compongono (ordini approvati, completati, con consegna, righe, incidenti per tipo, incidenti aperti); fornitore inesistente → `404`. Il modulo è in sola lettura: nessun `POST`, `PUT`, `PATCH` o `DELETE` |
 | `GET /actuator/health`, `GET /actuator/info` | pubblico | `health` espone solo lo stato complessivo |
 | `POST /api/v1/intake/offers` | chiave `X-Intake-Key` | crea una **bozza** dai dati estratti da un documento: `201` con la bozza, `200` se la stessa chiave ripropone lo stesso contenuto, `409 idempotency_key_reused` se il contenuto è diverso, `422 intake_validation_failed` con tutti i problemi elencati e nessuna scrittura, `429` con `Retry-After`. Rate limit proprio (30 al minuto per IP). Vedi «Intake di offerte da documento» |
-| `GET /api/v1/search` | tutti i ruoli autenticati | ricerca globale a cinque sezioni: `q` obbligatoria (2–100 caratteri dopo il trim), `types` facoltativo; al massimo 5 voci per sezione più `total`; l'ambito di RFQ, ordini e incidenti non cambia; vedi «Ricerca globale» |
+| `GET /api/v1/search` | tutti i ruoli autenticati | ricerca globale a cinque sezioni: `q` obbligatoria (1–100 caratteri dopo il trim: anche una lettera sola), `types` facoltativo; al massimo 5 voci per sezione più `total`; l'ambito di RFQ, ordini e incidenti non cambia; vedi «Ricerca globale» |
 | `GET /v3/api-docs`, `GET /swagger-ui/index.html` | pubblico | descrizione OpenAPI e interfaccia Swagger; schema `bearer` globale. Con `SPRINGDOC_ENABLED=false` entrambe rispondono `404` |
 
 ## Ricerca globale
@@ -838,7 +851,7 @@ errori.
 .\mvnw -B verify        # bash: ./mvnw -B verify
 ```
 
-Esegue compilazione, test e packaging (**390 test**). I test unitari coprono rotazione e reuse detection
+Esegue compilazione, test e packaging (**409 test**). I test unitari coprono rotazione e reuse detection
 dei refresh token, generazione e hash dei token, policy della password, normalizzazione della partita
 IVA, l'invariante del contatto primario, le macchine a stati, il formato condiviso dei numeri di RFQ e
 ordini e la traduzione in `ProblemDetail` dei conflitti di versione e del doppio ordine,
@@ -846,7 +859,8 @@ il calcolo degli importi (`HALF_UP` a due decimali e totale come somma delle rig
 dell'adempimento dalle quantità, l'escaping del termine di ricerca, gli arrotondamenti dei KPI
 (quattro decimali, denominatore zero → `null`), il rate limiter del login (soglia, chiave e scadenza
 della finestra con un orologio controllato), il confronto della chiave dell'intake (in tempo costante)
-e il parser del contratto di intake (campi mancanti, tipi, formato, campi non ammessi). I test API e
+e il parser del contratto di intake (campi mancanti, tipi, formato, campi non ammessi), l'etichetta
+della sessione (troncamento dello User-Agent, copia al refresh) e il claim `sid` del token. I test API e
 d'integrazione avviano un container
 `postgres:18-alpine` con Testcontainers e usano HTTP reale (porta
 casuale), quindi attraversano davvero la catena dei filtri di sicurezza: **Docker deve essere attivo**,
@@ -856,7 +870,11 @@ un secondo PM → due consegne (parziale e completa) → `RECEIVED` → incident
 finali, e verifica gli stati intermedi. Una **matrice di sicurezza** tabellare copre il `401` anonimo
 su tutti gli endpoint protetti e il `403` di un ruolo sbagliato su utenti, fornitori, prodotti, RFQ,
 offerte, ordini, consegne e incidenti; i report sono in sola lettura per tutti i ruoli autenticati,
-quindi una scrittura risponde `405`. Un test dedicato verifica il `415` in `ProblemDetail`. I cicli
+quindi una scrittura risponde `405`. Altri test API dedicati coprono l'**area personale**: preferenze
+con default e upsert (`validation_failed` sui valori fuori insieme), `PATCH /api/v1/users/me` che
+tocca solo il nome anche se il client manda email/ruoli/attivo, sessioni attive con «corrente» e
+`404` su una sessione altrui, `DELETE …/sessions/others`, e il cambio password che svuota l'elenco.
+Un test dedicato verifica il `415` in `ProblemDetail`. I cicli
 critici sono coperti anche da **test di concorrenza**: due selezioni della stessa richiesta, due
 approvazioni dello stesso ordine, due consegne simultanee, due invii e due annullamenti dello stesso
 ordine devono produrre un solo esito positivo; l'esito è verificato sul database, non solo sui codici,
@@ -902,18 +920,20 @@ nella configurazione di Surefire (`systemPropertyVariables`), che nessuna variab
 termine può scavalcare, e un test verifica che quel blocco ci sia. Solo i test:
 `.\mvnw -B test`.
 
-**Test del frontend** (in `frontend/`): `npm run test` esegue **109 test** con Vitest e Testing
-Library su jsdom: login (chiamata con le credenziali, errore `ProblemDetail` con codice, campi
-vuoti, «Usa credenziali demo» che compila e invia, illustrazione del processo (SVG animato) senza
-testo alternativo e nessuna registrazione), ricerca globale (nessuna chiamata sotto i 2 caratteri,
-attesa di battitura con una sola chiamata, sezioni e totali, «Vedi tutti» verso l'elenco filtrato,
-chip che passano `types`, «nessun risultato», errore dell'API che non rompe la pagina, richieste e
-ordini collegati al dettaglio), barra laterale e ricerca (i due gruppi Generale e Approvvigionamento
-con le sei voci esistenti, `aria-current` sulla voce attiva, il logo a colori in alto a sinistra
-nella barra laterale e in quella in alto, utente e ruoli, uscita verso il login, Ctrl+K che apre il
-pannello ed Esc che lo chiude, barra compressa ricordata con i `title`, menu a scomparsa che si apre
-dal pulsante in alto e si chiude con la X, **tasto unico del tema** nella barra in alto con la sola
-icona dello stato attivo e nessun tasto tema nella barra laterale), tema (chiaro, scuro e sistema;
+**Test del frontend** (in `frontend/`): `npm run test` esegue **185 test** in 44 file con Vitest e
+Testing Library su jsdom: login (chiamata con le credenziali, errore `ProblemDetail` con codice,
+campi vuoti, «Usa credenziali demo» che compila e invia, illustrazione del processo (SVG animato)
+senza testo alternativo e nessuna registrazione), ricerca globale (nessuna chiamata sotto i 2
+caratteri, attesa di battitura con una sola chiamata, sezioni e totali, «Vedi tutti» verso l'elenco
+filtrato, chip che passano `types`, «nessun risultato», errore dell'API che non rompe la pagina,
+richieste, ordini e incidenti collegati al dettaglio), barra laterale e ricerca (i gruppi Generale e
+Approvvigionamento con le sette voci di un `BUYER`, il gruppo Amministrazione con Utenti solo per
+`ADMIN`, la riga utente (pallino con le iniziali e nome) che apre «Account e impostazioni» (`/settings`) con `aria-current` sulla voce attiva, il logo a colori in
+alto a sinistra nella barra laterale e in quella in alto, utente e ruoli, uscita verso il login,
+Ctrl+K che apre il pannello ed Esc che lo chiude, barra compressa ricordata con i `title`, menu a
+scomparsa che si apre dal pulsante in alto e si chiude con la X, **tasto unico del tema** nella barra
+in alto con la sola icona dello stato attivo e nessun tasto tema nella barra laterale), tema (chiaro,
+scuro e sistema;
 un clic gira chiaro → scuro → sistema; preferenza in `so-theme`; segue `prefers-color-scheme`;
 riparte dalla preferenza salvata), avvio (loader senza barra di progresso, cubo a tre facce,
 messaggio «Sto svegliando il servizio…» solo oltre ~2,5 s, splash mai rimossa prima di 500 ms),
@@ -934,15 +954,31 @@ selezione confermata e offerte scadute o rifiutate senza azione), **ordini** (el
 dettaglio con invio in approvazione, approvazione, rifiuto con motivazione obbligatoria,
 auto-approvazione rifiutata `self_approval_forbidden`, annullamento con consegne
 `order_has_deliveries`) e **ruoli** (VIEWER e ADMIN senza pulsanti di scrittura, BUYER senza
-«Approva», PROCUREMENT_MANAGER con «Approva» e «Rifiuta»). `npm run lint` e `npm run format:check`
-restano puliti.
+«Approva», PROCUREMENT_MANAGER con «Approva» e «Rifiuta»). Per il completamento operativo:
+**consegne** (invio delle sole righe compilate e navigazione al dettaglio, quantità non valida,
+eccedenza `quantity_exceeds_ordered`, ordine non approvato senza modulo, dettaglio e 404),
+**incidenti** (elenco con filtri e stato vuoto, dettaglio, azioni solo su incidente aperto e per chi
+scrive, nota obbligatoria e `resolution_note_required`, apertura dall'ordine con tipo e consegna),
+**utenti** (elenco e modifica di ruoli e attivazione, almeno un ruolo, `self_deactivation_forbidden`,
+`403 access_denied` per i non amministratori, creazione con `email_already_exists`), **cambio
+password** (conferma diversa, password corta, `invalid_current_password`, ritorno al login), **fornitori,
+contatti e prodotti** (validazione, payload con campi facoltativi vuoti, `supplier_vat_already_exists`,
+`product_sku_already_exists`, azioni nascoste a VIEWER e ADMIN, eliminazione del contatto solo dopo
+la conferma). Per l'area personale: **impostazioni** (profilo in sola lettura e cambio del nome che
+aggiorna la sessione, collegamento «Gestione utenti» solo ADMIN, tema/barra laterale/righe per
+pagina salvati con `PATCH`, sessioni attive con «Questa sessione» e revoca singola o di tutte le
+altre dopo conferma, cambio password con `invalid_current_password` e ritorno al login con avviso),
+**utenti** (finestra di modifica chiusa da Esc, conferma della disattivazione, non amministratori
+senza chiamate all'API), **disattivazione rapida** di fornitore e prodotto con conferma,
+**consegna** su una riga già ricevuta interamente, **riconoscimento dello User-Agent**.
+`npm run lint` e `npm run format:check` restano puliti.
 
 ## Struttura
 
 ```
 src/main/java/com/supplierops
   SupplierOpsApplication.java        punto di ingresso
-  common/{config,error,money,number,pagination,persistence,search,security}
+  common/{config,error,money,number,pagination,persistence,search,security,time}
   user/{domain,dto,repository,service,web}
   supplier/{domain,dto,repository,service,web}
   catalog/{domain,dto,repository,service,web}
@@ -966,6 +1002,7 @@ src/main/resources
   db/migration/V7__deliveries_incidents.sql consegne, righe di consegna e incidenti
   db/migration/V8__kpi_support.sql   tempi promessi nelle righe e istante di annullamento
   db/migration/V9__offer_intake.sql  provenienza dell'offerta e chiave di idempotenza dell'intake
+  db/migration/V10__user_sessions_and_preferences.sql etichetta della sessione (User-Agent) e preferenze utente
 src/test/java/com/supplierops         unit test e test API/Testcontainers
 src/main/resources/spa/             SPA costruita (creata dalla fase Node dell'immagine, non versionata)
 frontend/                             SPA React/TypeScript/Tailwind
@@ -974,26 +1011,39 @@ frontend/                             SPA React/TypeScript/Tailwind
   src/api/                            tipi dei DTO, client HTTP (token in memoria, refresh single-flight,
                                       CSRF), chiamate agli endpoint
   src/auth/                           contesto di sessione, ricostruzione dal cookie, guardia delle rotte,
-                                      permessi di interfaccia (canWrite, isManager)
+                                      permessi di interfaccia (canWrite, isManager, isAdmin)
   src/components/brand/               logo e monogramma in SVG inline (nessun font esterno)
   src/components/ui/                  pulsanti e LinkButton, campi, badge di stato dei documenti, avvisi,
                                       schede, skeleton, stato vuoto, conflitto di versione, pannello di
                                       conferma, selettore del tema, icone a tratto
-  src/components/layout/              barra laterale a due gruppi, barra in alto, pannello di ricerca,
-                                      avviso di attesa
+  src/components/layout/              barra laterale a tre gruppi (Generale, Approvvigionamento,
+                                      Amministrazione con Utenti solo ADMIN), barra in alto, pannello di
+                                      ricerca, avviso di attesa
   src/components/search/              pannello di ricerca (campo, chip, sezioni) e risultati
   src/components/rfqs/                modulo della richiesta di offerta (righe, fornitori invitati)
   src/components/offers/              modulo dell'offerta (validità, nota, righe con prezzo e tempi)
   src/components/orders/              «Crea ordine» / «Apri ordine» dall'offerta selezionata
+  src/components/suppliers/           moduli del fornitore e del contatto
+  src/components/products/            modulo del prodotto
   src/components/                     loader di marca e attesa a tutta pagina
   src/theme/                          tre temi (chiaro, scuro, sistema), preferenza in localStorage
-  src/pages/                          login, panoramica, ricerca, fornitori, prodotti, KPI, non trovata
+  src/pages/                          login, panoramica, ricerca, fornitori (+ dettaglio, nuovo/modifica,
+                                      contatti), prodotti (+ dettaglio, nuovo/modifica), KPI, non trovata
   src/pages/rfqs/                     elenco, creazione, dettaglio, modifica, confronto e selezione
   src/pages/offers/                   registrazione, dettaglio, modifica righe
-  src/pages/orders/                   elenco e dettaglio con approvazione, rifiuto e annullamento
+  src/pages/orders/                   elenco e dettaglio con approvazione, rifiuto, annullamento,
+                                      consegne e incidenti dell'ordine
+  src/pages/deliveries/               registrazione consegna e dettaglio consegna
+  src/pages/incidents/                elenco e dettaglio degli incidenti (chiusura con nota)
+  src/pages/users/                    elenco utenti (ADMIN) e nuovo utente
+  src/pages/settings/                 «Account e impostazioni»: profilo, aspetto, sicurezza (password e sessioni)
+  src/preferences/                    preferenze utente (query, salvataggio, sincronizzazione del tema e copia locale)
+  src/pages/suppliers/                nuovo fornitore, modifica, contatto nuovo e modifica
+  src/pages/products/                 nuovo prodotto e modifica
   src/lib/                            formattazione (date di business, istanti, importi, quantità, "—" per
                                       i null), numeri digitati, errori di campo, etichette di stato,
-                                      collegamento offerta → ordine, debounce, splash, attesa lunga
+                                      collegamento offerta → ordine, testo vuoto → null, debounce, splash,
+                                      attesa lunga
   src/test/                           setup di Vitest + Testing Library, helper di render e dati di prova
   .nvmrc, package.json, package-lock.json, vite.config.ts, tsconfig.json
   eslint.config.js, .prettierrc.json
@@ -1002,7 +1052,7 @@ n8n/prompts/extraction.md           prompt canonico dell'estrazione
 n8n/schema/extraction-result.schema.json schema JSON della risposta del modello
 n8n/replay/extractions.json         estrazioni canoniche registrate (allowlist per impronta SHA-256)
 n8n/samples/                        cinque PDF sintetici con layout diversi e il generatore
-n8n/Dockerfile                      immagine n8n della demo pubblica (n8n/ in /files)
+n8n/Dockerfile                      immagine n8n per la prova locale dell'intake (n8n/ in /files)
 Dockerfile                          immagine multi-stage (fase Node per la SPA, JRE 21 Temurin, non root, healthcheck)
 .dockerignore                       contesto di build senza segreti, docs, target e node_modules
 compose.yaml                        PostgreSQL 18 + applicazione + volume + healthcheck
@@ -1027,13 +1077,16 @@ codice e disponibile su `/v3/api-docs`.
   «Rònchi»). Restituisce al massimo cinque voci per sezione con il `total` complessivo, senza
   paginazione, e non cerca utenti né offerte. Per l'elenco completo di un modulo si usa la sua lista.
 - **Interfaccia web: solo le aree che esistono.** La barra laterale mostra Generale (Panoramica,
-  Fornitori, Prodotti, KPI fornitori) e Approvvigionamento (Richieste di offerta, Ordini); consegne,
-  incidenti e utenti arrivano con M14.5, e finché non hanno una pagina non compaiono come voci nella
-  barra né come risultati cliccabili nella ricerca (dove restano «… e altri N risultati»). Non c'è
-  registrazione: gli utenti si creano dall'API o dal seeder.
-- **Tema e preferenze nel browser.** La scelta del tema (e la barra laterale compressa) stanno in
-  `localStorage` (`so-theme`, `so-sidebar`): sono preferenze di visualizzazione, non credenziali, e
-  cambiando browser o profilo ripartono da sole («sistema»). Con «sistema» il tema segue
+  Fornitori, Prodotti, KPI fornitori), Approvvigionamento (Richieste di offerta, Ordini, Incidenti) e
+  Amministrazione (Utenti, solo per gli amministratori). Le consegne non hanno una voce di menu:
+  l'API non ha un elenco generale e si leggono e si registrano dalla pagina dell'ordine. L'elenco
+  incidenti non ha una ricerca testuale (l'endpoint filtra per ordine, stato e tipo): dalla ricerca
+  globale si apre il dettaglio. Non c'è registrazione: gli utenti si creano dall'API, dal seeder o
+  dalla pagina Utenti dell'amministratore.
+- **Tema e preferenze.** Tema, barra laterale e righe per pagina sono salvati per utente sul server
+  (`/api/v1/users/me/preferences`) e restano quindi anche cambiando browser; in `localStorage`
+  (`so-theme`, `so-sidebar`, `so-page-size`) ne resta una copia per applicarli prima del primo
+  paint. Sono preferenze di visualizzazione, non credenziali. Con «sistema» il tema segue
   `prefers-color-scheme` anche mentre l'applicazione è aperta. Se il bundle JavaScript non si carica
   la splash di avvio si toglie comunque dopo 15 secondi (rete di sicurezza).
 - **Rate limit per istanza.** Il contatore del login vive in memoria: con più repliche il conteggio
@@ -1080,10 +1133,13 @@ codice e disponibile su `/v3/api-docs`.
   orchestrato e provato in locale; **non gira in CI** e nessun test dipende da n8n o da un modello.
   Si lavora solo su **PDF sintetici**: nessun documento reale va inviato a un provider esterno senza
   una valutazione di privacy, costi e trattamento dati.
-- **Interfaccia web: cosa resta alla parte 2b.** Dalla M14 l'interfaccia copre richieste di offerta,
-  offerte e confronto con selezione, ordini con approvazione; consegne, incidenti, gestione utenti
-  per gli amministratori e scrittura delle anagrafiche di fornitori e prodotti arrivano con M14.5.
-  In questa parte i fornitori e i prodotti si leggono soltanto.
+- **Interfaccia web: fuori da questa versione.** Dalla M14.5 l'interfaccia copre l'intero ciclo core:
+  anagrafiche (lettura e scrittura), richieste di offerta, offerte e confronto con selezione, ordini
+  con approvazione, consegne, incidenti, utenti e cambio password, KPI. Restano fuori, come
+  estensioni opzionali, i grafici sulle pagine KPI e la sezione per provare in locale l'intake PDF
+  (milestone successiva) e l'assistente in sola lettura. «Ricevuta da», «Aperto da» e «Chiuso da»
+  sono mostrati come identificativi (l'elenco utenti è riservato agli amministratori) e la pagina
+  Utenti non ha una pagina di dettaglio: la modifica avviene in linea nell'elenco.
 - **Ordine e offerta: collegamento ricordato dal browser.** L'API non ha una lettura «ordine
   dell'offerta»: l'ordine si crea dall'offerta selezionata e restituisce il proprio identificativo.
   La pagina ricorda in `localStorage` (`so-order-links`) gli ordini creati da quel browser, così
@@ -1111,5 +1167,6 @@ codice e disponibile su `/v3/api-docs`.
   refresh, scartato al logout).
 - **Fuori dalla v1.** Resi e note di credito, riapertura di una RFQ chiusa, ruolo operativo
   dell'ADMIN, test end-to-end nel browser, PWA, multilingua e librerie di componenti pesanti non
-  fanno parte di questa versione; la parte 2 dell'interfaccia e l'assistente in sola lettura sono
-  le milestone successive. La demo è online su Render con Neon PostgreSQL 18 (vedi sezione Demo).
+  fanno parte di questa versione; i grafici, la sezione locale dell'intake e l'assistente in sola
+  lettura sono estensioni successive, opzionali. La demo è online su Render con Neon PostgreSQL 18
+  (vedi sezione Demo).

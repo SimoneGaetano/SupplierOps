@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
@@ -14,6 +14,7 @@ function renderLogin(overrides: Partial<AuthContextValue> = {}) {
     user: null,
     login: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn(),
+    updateCurrentUser: vi.fn(),
     ...overrides,
   };
   const view = render(
@@ -47,6 +48,7 @@ describe('LoginPage', () => {
               setStatus('authenticated');
             },
             logout: vi.fn(),
+            updateCurrentUser: vi.fn(),
           }}
         >
           <MemoryRouter initialEntries={['/login']}>
@@ -111,7 +113,7 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Password')).toHaveValue('Demo-Password-2026!');
   });
 
-  it('ha la colonna di marca, la cartolina decorativa e nessuna registrazione', () => {
+  it('ha la colonna di marca, l’illustrazione decorativa e nessuna registrazione', () => {
     renderLogin();
 
     expect(
@@ -125,5 +127,55 @@ describe('LoginPage', () => {
     expect(postcard?.className).toContain('object-contain');
     expect(screen.queryByRole('link', { name: /registr/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/registrati/i)).not.toBeInTheDocument();
+  });
+
+  it('mostra la conferma del cambio password e la toglie dallo stato della navigazione', async () => {
+    const router = createMemoryRouter([{ path: '/login', element: <LoginPage /> }], {
+      initialEntries: [{ pathname: '/login', state: { notice: 'password-changed' } }],
+    });
+    render(
+      <AuthContext.Provider
+        value={{
+          status: 'anonymous',
+          user: null,
+          login: vi.fn(),
+          logout: vi.fn(),
+          updateCurrentUser: vi.fn(),
+        }}
+      >
+        <RouterProvider router={router} />
+      </AuthContext.Provider>,
+    );
+
+    expect(await screen.findByText('Password aggiornata')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'La nuova password è attiva e tutte le sessioni sono state chiuse: accedi di nuovo.',
+      ),
+    ).toBeInTheDocument();
+    // L'avviso vive solo nello stato della navigazione: viene tolto subito, quindi ricaricando
+    // la pagina non ricompare.
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+  });
+
+  it('senza un cambio password non mostra avvisi appesi', () => {
+    renderLogin();
+
+    expect(screen.queryByText('Password aggiornata')).not.toBeInTheDocument();
+  });
+
+  it('l’occhietto mostra la password digitata senza perderla', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    const password = screen.getByLabelText('Password');
+    await user.type(password, 'Demo-Password-2026!');
+    expect(password).toHaveAttribute('type', 'password');
+
+    await user.click(screen.getByRole('button', { name: 'Mostra password' }));
+
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text');
+    expect(screen.getByLabelText('Password')).toHaveValue('Demo-Password-2026!');
+    expect(screen.getByRole('button', { name: 'Nascondi password' })).toBeInTheDocument();
   });
 });

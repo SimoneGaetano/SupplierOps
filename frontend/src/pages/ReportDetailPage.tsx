@@ -101,16 +101,16 @@ export function ReportDetailPage() {
       </div>
 
       <section aria-label="Conteggi">
-        <Card className="p-5">
+        <Card className="p-4 sm:p-5">
           <CardHeader title="Conteggi" description="I numeri che compongono gli indicatori." />
-          <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <dl className="mt-4 grid gap-4 text-sm md:grid-cols-2 lg:grid-cols-3">
             {countItems.map((item) => (
               <DetailItem key={item.label} label={item.label} value={formatNumber(item.value)} />
             ))}
           </dl>
 
           <h3 className="mt-6 text-sm font-semibold text-text">Incidenti per tipo</h3>
-          <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="mt-2 grid gap-1 text-sm md:grid-cols-2 lg:grid-cols-3">
             {Object.entries(counts.incidentsByType).map(([type, count]) => (
               <li key={type} className="flex justify-between gap-3 border-b border-border py-1">
                 <span className="text-text-muted">{INCIDENT_LABELS[type] ?? type}</span>

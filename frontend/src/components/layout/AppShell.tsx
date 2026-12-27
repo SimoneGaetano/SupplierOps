@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 
+import { PreferencesSync } from '../../preferences/PreferencesSync';
+import { useUpdatePreferences, useUserPreferences } from '../../preferences/useUserPreferences';
 import { SearchOverlay } from './SearchOverlay';
 import { ServiceWakeNotice } from './ServiceWakeNotice';
 import { Sidebar } from './Sidebar';
@@ -29,21 +31,33 @@ function writeCollapsed(collapsed: boolean): void {
  * avviso di attesa lunga e il contenuto della pagina (`<Outlet />`).
  *
  * La scorciatoia Ctrl/⌘K apre la ricerca globale da qualunque schermata, senza cambiare pagina;
- * la barra laterale si comprime a sole icone (la scelta resta in `localStorage`) e sotto il
- * breakpoint `lg` diventa un pannello a scomparsa.
+ * la barra laterale si comprime a sole icone (la scelta resta in `localStorage` e viene salvata
+ * nelle preferenze dell'utente) e sotto il breakpoint `lg` diventa un pannello a scomparsa.
+ * `PreferencesSync` allinea tema e dimensione di pagina con le preferenze del server.
  */
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const preferences = useUserPreferences();
+  const { mutate: savePreferences } = useUpdatePreferences();
 
-  const toggleCollapsed = useCallback(() => {
-    setCollapsed((previous) => {
-      const next = !previous;
-      writeCollapsed(next);
-      return next;
-    });
-  }, []);
+  // La barra laterale segue la preferenza salvata sul server: appena arriva, si allinea.
+  useEffect(() => {
+    const data = preferences.data;
+    if (!data) {
+      return;
+    }
+    setCollapsed(data.sidebarCollapsed);
+    writeCollapsed(data.sidebarCollapsed);
+  }, [preferences.data]);
+
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    writeCollapsed(next);
+    savePreferences({ sidebarCollapsed: next });
+  };
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
@@ -62,6 +76,7 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-canvas">
+      <PreferencesSync />
       <a
         href="#contenuto"
         className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:text-text"
@@ -69,12 +84,13 @@ export function AppShell() {
         Vai al contenuto
       </a>
 
-      <Sidebar collapsed={collapsed} className="hidden lg:flex" />
+      <Sidebar collapsed={collapsed} className="sticky top-0 hidden h-dvh lg:flex" />
 
       {drawerOpen && (
         <div className="fixed inset-0 z-40 flex h-dvh lg:hidden">
           <div className="absolute inset-0 bg-night/60" onClick={closeDrawer} aria-hidden="true" />
           <Sidebar
+            wide
             className="relative h-full max-w-[85vw]"
             onNavigate={closeDrawer}
             onClose={closeDrawer}

@@ -1,4 +1,12 @@
-import type { FulfillmentStatus, OfferStatus, OrderStatus, RfqStatus } from '../api/types';
+import type {
+  FulfillmentStatus,
+  IncidentStatus,
+  IncidentType,
+  OfferStatus,
+  OrderStatus,
+  RfqStatus,
+  UnitOfMeasure,
+} from '../api/types';
 
 /**
  * Etichette italiane e tono del badge per gli stati dei documenti.
@@ -57,3 +65,33 @@ export const OFFER_SOURCE_LABEL: Record<string, string> = {
   MANUAL: 'Manuale',
   INTAKE: 'Da documento',
 };
+
+export const INCIDENT_TYPES: IncidentType[] = [
+  'LATE_DELIVERY',
+  'SHORT_QUANTITY',
+  'DAMAGED_GOODS',
+  'WRONG_ITEM',
+  'OTHER',
+];
+
+export const INCIDENT_TYPE: Record<IncidentType, string> = {
+  LATE_DELIVERY: 'Ritardo nella consegna',
+  SHORT_QUANTITY: 'Quantità mancante',
+  DAMAGED_GOODS: 'Merce danneggiata',
+  WRONG_ITEM: 'Articolo errato',
+  OTHER: 'Altra contestazione',
+};
+
+export const INCIDENT_STATUSES: IncidentStatus[] = ['OPEN', 'RESOLVED', 'REJECTED'];
+
+export const INCIDENT_STATUS: Record<IncidentStatus, StatusMeta> = {
+  OPEN: { label: 'Aperto', tone: 'warning' },
+  RESOLVED: { label: 'Risolto', tone: 'success' },
+  REJECTED: { label: 'Respinto', tone: 'danger' },
+};
+
+/** I quattro ruoli applicativi, nell'ordine in cui si mostrano nelle caselle di controllo. */
+export const USER_ROLES = ['ADMIN', 'PROCUREMENT_MANAGER', 'BUYER', 'VIEWER'] as const;
+
+/** Le unità di misura del catalogo, nell'ordine in cui compaiono nella tendina. */
+export const UNIT_OF_MEASURES: UnitOfMeasure[] = ['PIECE', 'KG', 'LITRE', 'METRE', 'BOX', 'PACK'];

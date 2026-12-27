@@ -43,6 +43,8 @@ interface RenderScreenOptions {
   roles?: string[];
   /** Altre rotte necessarie per verificare una navigazione (per esempio il dettaglio dopo la creazione). */
   extraRoutes?: ExtraRoute[];
+  /** Chiamata quando la schermata aggiorna l'utente in sessione (per esempio dopo il cambio nome). */
+  onUpdateUser?: (user: UserResponse) => void;
 }
 
 /**
@@ -50,7 +52,7 @@ interface RenderScreenOptions {
  * I ruoli della sessione si passano da qui: i test verificano cosa vede BUYER, PM, VIEWER e ADMIN.
  */
 export function renderScreen(element: ReactElement, options: RenderScreenOptions = {}) {
-  const { route = '/', path = '*', roles = ['BUYER'], extraRoutes = [] } = options;
+  const { route = '/', path = '*', roles = ['BUYER'], extraRoutes = [], onUpdateUser } = options;
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   });
@@ -59,6 +61,7 @@ export function renderScreen(element: ReactElement, options: RenderScreenOptions
     user: userWithRoles(roles),
     login: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
+    updateCurrentUser: onUpdateUser ?? vi.fn(),
   };
   return render(
     <QueryClientProvider client={client}>

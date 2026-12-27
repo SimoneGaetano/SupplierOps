@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/client';
 import { searchGlobal } from '../../api/endpoints';
 import type { SearchResponse } from '../../api/types';
+import { AuthContext, type AuthContextValue } from '../../auth/AuthContext';
+import { userWithRoles } from '../../test/helpers';
 import { SearchPanel } from './SearchPanel';
 
 vi.mock('../../api/endpoints', () => ({
@@ -31,13 +33,22 @@ function response(query: string, overrides: Partial<SearchResponse> = {}): Searc
   };
 }
 
-function renderPanel(debounceMs = 30) {
+function renderPanel(debounceMs = 30, roles: string[] = ['BUYER']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const auth: AuthContextValue = {
+    status: 'authenticated',
+    user: userWithRoles(roles),
+    login: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+    updateCurrentUser: vi.fn(),
+  };
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <SearchPanel debounceMs={debounceMs} />
-      </MemoryRouter>
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter>
+          <SearchPanel debounceMs={debounceMs} />
+        </MemoryRouter>
+      </AuthContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -49,16 +60,19 @@ describe('SearchPanel', () => {
     searchGlobalMock.mockReset();
   });
 
-  it("non chiama l'API con meno di 2 caratteri", async () => {
+  it('parte già dal primo carattere: una sola lettera basta per cercare', async () => {
     const user = userEvent.setup();
     searchGlobalMock.mockResolvedValue(response('a'));
     renderPanel();
 
     await user.type(screen.getByLabelText('Ricerca globale'), 'a');
-    await wait(90);
 
-    expect(searchGlobalMock).not.toHaveBeenCalled();
-    expect(screen.getByText('Digita almeno 2 caratteri.')).toBeInTheDocument();
+    await waitFor(() => expect(searchGlobalMock).toHaveBeenCalledTimes(1));
+    expect(searchGlobalMock).toHaveBeenCalledWith('a', undefined);
+    // Niente soglia: appena si scrive sparisce anche il suggerimento iniziale.
+    expect(screen.queryByText(/Scrivi per cercare/)).not.toBeInTheDocument();
+    await wait(90);
+    expect(searchGlobalMock).toHaveBeenCalledTimes(1);
   });
 
   it('aspetta la pausa di battitura (debounce) e chiama una volta con il termine intero', async () => {
@@ -120,6 +134,48 @@ describe('SearchPanel', () => {
     await user.type(screen.getByLabelText('Ricerca globale'), 'zzz');
 
     expect(await screen.findByText('Nessun risultato per «zzz».')).toBeInTheDocument();
+  });
+
+  it('cerca anche fra pagine e impostazioni: «password» porta a Cambio password', async () => {
+    const user = userEvent.setup();
+    searchGlobalMock.mockResolvedValue(response('password'));
+    renderPanel();
+
+    await user.type(screen.getByLabelText('Ricerca globale'), 'password');
+
+    expect(await screen.findByText(/Pagine e impostazioni/)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Cambio password' });
+    expect(link).toHaveAttribute('href', '/settings#sicurezza');
+    // Le pagine dell'app sono risultati veri: niente «Nessun risultato» anche se l'API non trova nulla.
+    expect(screen.queryByText(/Nessun risultato/)).not.toBeInTheDocument();
+  });
+
+  it('«impostazioni» e «tema» trovano la pagina e la sezione giuste', async () => {
+    const user = userEvent.setup();
+    searchGlobalMock.mockResolvedValue(response('tema'));
+    renderPanel();
+
+    await user.type(screen.getByLabelText('Ricerca globale'), 'tema');
+
+    expect(await screen.findByRole('link', { name: 'Aspetto e interfaccia' })).toHaveAttribute(
+      'href',
+      '/settings#aspetto',
+    );
+  });
+
+  it('le voci riservate agli amministratori compaiono solo per un ADMIN', async () => {
+    const user = userEvent.setup();
+    searchGlobalMock.mockResolvedValue(response('utenti'));
+
+    const buyerView = renderPanel(30, ['BUYER']);
+    await user.type(screen.getByLabelText('Ricerca globale'), 'utenti');
+    expect(await screen.findByText('Nessun risultato per «utenti».')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Utenti' })).not.toBeInTheDocument();
+    buyerView.unmount();
+
+    renderPanel(30, ['ADMIN']);
+    await user.type(screen.getByLabelText('Ricerca globale'), 'utenti');
+    expect(await screen.findByRole('link', { name: 'Utenti' })).toHaveAttribute('href', '/users');
   });
 
   it('i chip passano la sezione all’API come parametro types', async () => {
@@ -220,9 +276,11 @@ describe('SearchPanel', () => {
       'href',
       '/orders?q=officina',
     );
-    // Gli incidenti restano voci leggibili senza collegamento finché non c'è la pagina (M14.5).
-    expect(screen.getByText('Ritardo nella consegna')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Ritardo nella consegna' })).not.toBeInTheDocument();
+    // Gli incidenti aprono il dettaglio; l'elenco non ha un filtro testuale, quindi niente «Vedi tutti».
+    expect(screen.getByRole('link', { name: 'Ritardo nella consegna' })).toHaveAttribute(
+      'href',
+      '/incidents/incident-1',
+    );
     expect(screen.getByText('… e altri 1 risultati')).toBeInTheDocument();
   });
 });

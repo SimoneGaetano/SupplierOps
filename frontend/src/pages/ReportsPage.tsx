@@ -14,16 +14,17 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { ProblemAlert } from '../components/ui/ProblemAlert';
 import { TableSkeleton } from '../components/ui/Skeleton';
-
-const PAGE_SIZE = 10;
+import { useDefaultPageSize } from '../preferences/useUserPreferences';
 
 /**
  * Elenco KPI per fornitore: finestra facoltativa, ordinamento per nome, nessuna classifica.
  *
  * Un valore `null` (denominatore zero) si legge come «—», mai come zero; le date di business
- * restano `gg/mm/aaaa` (le mostrano le etichette del filtro e il dettaglio).
+ * restano `gg/mm/aaaa` (le mostrano le etichette del filtro e il dettaglio). La dimensione di
+ * pagina è quella scelta dall'utente nelle impostazioni.
  */
 export function ReportsPage() {
+  const pageSize = useDefaultPageSize();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [sort, setSort] = useState('supplierName,asc');
@@ -31,14 +32,14 @@ export function ReportsPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [from, to, sort]);
+  }, [from, to, sort, pageSize]);
 
   const query = useQuery({
-    queryKey: ['reports', { page, from, to, sort }],
+    queryKey: ['reports', { page, from, to, sort, pageSize }],
     queryFn: () =>
       listReports({
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         sort,
         from: from || undefined,
         to: to || undefined,
@@ -73,7 +74,7 @@ export function ReportsPage() {
       />
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <Field htmlFor="reports-from" label="Dal (data di business)">
             <Input
               id="reports-from"

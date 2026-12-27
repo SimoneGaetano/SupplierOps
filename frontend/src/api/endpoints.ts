@@ -1,7 +1,20 @@
 import { apiFetch } from './client';
 import type {
+  ChangePasswordRequest,
+  CreateDeliveryRequest,
+  CreateIncidentRequest,
   CreateOfferRequest,
+  CreateProductRequest,
   CreateRfqRequest,
+  CreateSupplierContactRequest,
+  CreateSupplierRequest,
+  CreateUserRequest,
+  DeliveryDetailResponse,
+  DeliverySummaryResponse,
+  IncidentDetailResponse,
+  IncidentStatus,
+  IncidentSummaryResponse,
+  IncidentType,
   OfferComparisonResponse,
   OfferDetailResponse,
   OfferLineRequest,
@@ -16,12 +29,21 @@ import type {
   RfqStatus,
   SearchResponse,
   SearchSectionKey,
+  SessionResponse,
+  SupplierContactResponse,
   SupplierDetailResponse,
   SupplierReportDetailResponse,
   SupplierReportResponse,
   SupplierResponse,
   UpdateOfferRequest,
+  UpdatePreferencesRequest,
+  UpdateProductRequest,
+  UpdateProfileRequest,
   UpdateRfqRequest,
+  UpdateSupplierContactRequest,
+  UpdateSupplierRequest,
+  UpdateUserRequest,
+  UserPreferencesResponse,
   UserResponse,
 } from './types';
 
@@ -339,5 +361,221 @@ export function rejectOrder(id: string, reason: string): Promise<OrderDetailResp
 export function cancelOrder(id: string): Promise<OrderDetailResponse> {
   return apiFetch<OrderDetailResponse>(`/api/v1/orders/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
+  });
+}
+
+// --- Consegne ---
+
+export function listOrderDeliveries(orderId: string): Promise<DeliverySummaryResponse[]> {
+  return apiFetch<DeliverySummaryResponse[]>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/deliveries`,
+  );
+}
+
+export function getDelivery(id: string): Promise<DeliveryDetailResponse> {
+  return apiFetch<DeliveryDetailResponse>(`/api/v1/deliveries/${encodeURIComponent(id)}`);
+}
+
+/** Si registra dalla rotta dell'ordine: le righe citate devono essere le sue. */
+export function createDelivery(
+  orderId: string,
+  request: CreateDeliveryRequest,
+): Promise<DeliveryDetailResponse> {
+  return apiFetch<DeliveryDetailResponse>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/deliveries`,
+    { method: 'POST', body: request },
+  );
+}
+
+// --- Incidenti ---
+
+export interface IncidentListParams {
+  page: number;
+  size: number;
+  sort: string;
+  orderId?: string;
+  status?: IncidentStatus;
+  type?: IncidentType;
+}
+
+export function listIncidents(
+  params: IncidentListParams,
+): Promise<PageResponse<IncidentSummaryResponse>> {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page));
+  query.set('size', String(params.size));
+  query.set('sort', params.sort);
+  if (params.orderId) {
+    query.set('orderId', params.orderId);
+  }
+  if (params.status) {
+    query.set('status', params.status);
+  }
+  if (params.type) {
+    query.set('type', params.type);
+  }
+  return apiFetch<PageResponse<IncidentSummaryResponse>>(`/api/v1/incidents?${query.toString()}`);
+}
+
+export function listOrderIncidents(orderId: string): Promise<IncidentSummaryResponse[]> {
+  return apiFetch<IncidentSummaryResponse[]>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/incidents`,
+  );
+}
+
+export function getIncident(id: string): Promise<IncidentDetailResponse> {
+  return apiFetch<IncidentDetailResponse>(`/api/v1/incidents/${encodeURIComponent(id)}`);
+}
+
+/** Si apre dalla rotta dell'ordine: consegna e riga citate devono essere le sue. */
+export function createIncident(
+  orderId: string,
+  request: CreateIncidentRequest,
+): Promise<IncidentDetailResponse> {
+  return apiFetch<IncidentDetailResponse>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/incidents`,
+    { method: 'POST', body: request },
+  );
+}
+
+export function resolveIncident(id: string, note: string): Promise<IncidentDetailResponse> {
+  return apiFetch<IncidentDetailResponse>(`/api/v1/incidents/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    body: { note },
+  });
+}
+
+export function rejectIncident(id: string, note: string): Promise<IncidentDetailResponse> {
+  return apiFetch<IncidentDetailResponse>(`/api/v1/incidents/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: { note },
+  });
+}
+
+// --- Utenti e password ---
+
+export interface UserListParams {
+  page: number;
+  size: number;
+  sort: string;
+  q?: string;
+}
+
+export function listUsers(params: UserListParams): Promise<PageResponse<UserResponse>> {
+  const query = new URLSearchParams();
+  query.set('page', String(params.page));
+  query.set('size', String(params.size));
+  query.set('sort', params.sort);
+  if (params.q) {
+    query.set('q', params.q);
+  }
+  return apiFetch<PageResponse<UserResponse>>(`/api/v1/users?${query.toString()}`);
+}
+
+export function createUser(request: CreateUserRequest): Promise<UserResponse> {
+  return apiFetch<UserResponse>('/api/v1/users', { method: 'POST', body: request });
+}
+
+export function updateUser(id: string, request: UpdateUserRequest): Promise<UserResponse> {
+  return apiFetch<UserResponse>(`/api/v1/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: request,
+  });
+}
+
+/** Cambio della propria password: revoca tutte le sessioni, quindi si torna al login. */
+export function changePassword(request: ChangePasswordRequest): Promise<void> {
+  return apiFetch<void>('/api/v1/users/me/password', { method: 'PUT', body: request });
+}
+
+// --- Area personale: profilo, preferenze, sessioni ---
+
+/** Modifica il proprio nome: email, ruoli e stato attivo non sono modificabili da qui. */
+export function updateProfile(request: UpdateProfileRequest): Promise<UserResponse> {
+  return apiFetch<UserResponse>('/api/v1/users/me', { method: 'PATCH', body: request });
+}
+
+export function getPreferences(): Promise<UserPreferencesResponse> {
+  return apiFetch<UserPreferencesResponse>('/api/v1/users/me/preferences');
+}
+
+export function updatePreferences(
+  request: UpdatePreferencesRequest,
+): Promise<UserPreferencesResponse> {
+  return apiFetch<UserPreferencesResponse>('/api/v1/users/me/preferences', {
+    method: 'PATCH',
+    body: request,
+  });
+}
+
+/** Sessioni attive dell'utente autenticato, dalla più usata di recente. */
+export function listSessions(): Promise<SessionResponse[]> {
+  return apiFetch<SessionResponse[]>('/api/v1/users/me/sessions');
+}
+
+/** Revoca una sessione (la propria): `DELETE` senza corpo. */
+export function revokeSession(sessionId: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/users/me/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+  });
+}
+
+/** Revoca tutte le sessioni tranne quella corrente. */
+export function revokeOtherSessions(): Promise<void> {
+  return apiFetch<void>('/api/v1/users/me/sessions/others', { method: 'DELETE' });
+}
+
+// --- Scrittura delle anagrafiche ---
+
+export function createSupplier(request: CreateSupplierRequest): Promise<SupplierResponse> {
+  return apiFetch<SupplierResponse>('/api/v1/suppliers', { method: 'POST', body: request });
+}
+
+export function updateSupplier(
+  id: string,
+  request: UpdateSupplierRequest,
+): Promise<SupplierResponse> {
+  return apiFetch<SupplierResponse>(`/api/v1/suppliers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: request,
+  });
+}
+
+export function createSupplierContact(
+  supplierId: string,
+  request: CreateSupplierContactRequest,
+): Promise<SupplierContactResponse> {
+  return apiFetch<SupplierContactResponse>(
+    `/api/v1/suppliers/${encodeURIComponent(supplierId)}/contacts`,
+    { method: 'POST', body: request },
+  );
+}
+
+export function updateSupplierContact(
+  supplierId: string,
+  contactId: string,
+  request: UpdateSupplierContactRequest,
+): Promise<SupplierContactResponse> {
+  return apiFetch<SupplierContactResponse>(
+    `/api/v1/suppliers/${encodeURIComponent(supplierId)}/contacts/${encodeURIComponent(contactId)}`,
+    { method: 'PATCH', body: request },
+  );
+}
+
+export function deleteSupplierContact(supplierId: string, contactId: string): Promise<void> {
+  return apiFetch<void>(
+    `/api/v1/suppliers/${encodeURIComponent(supplierId)}/contacts/${encodeURIComponent(contactId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function createProduct(request: CreateProductRequest): Promise<ProductResponse> {
+  return apiFetch<ProductResponse>('/api/v1/products', { method: 'POST', body: request });
+}
+
+export function updateProduct(id: string, request: UpdateProductRequest): Promise<ProductResponse> {
+  return apiFetch<ProductResponse>(`/api/v1/products/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: request,
   });
 }

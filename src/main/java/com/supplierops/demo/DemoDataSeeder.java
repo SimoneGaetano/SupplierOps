@@ -127,8 +127,9 @@ public class DemoDataSeeder implements ApplicationRunner {
     static final String DEMO_INTAKE_RFQ_TITLE = "[DEMO] Intake da documento - richiesta dedicata";
     /**
      * Scadenza fissa della richiesta dedicata all'intake. Da {@code SENT} in poi la scadenza è
-     * immutabile (D23): il seeder non la rinnova, quindi la data è lontana per coprire la vita
-     * della demo. Un database azzerato dopo il 2030 va rigenerato insieme ai campioni.
+     * immutabile: una RFQ inviata non si modifica più, quindi il seeder non la rinnova e la data è
+     * lontana per coprire la vita della demo. Un database azzerato dopo il 2030 va rigenerato
+     * insieme ai campioni.
      */
     static final LocalDate DEMO_INTAKE_RFQ_DUE_DATE = LocalDate.of(2030, 12, 31);
     private static final String DEMO_INCIDENT_DESCRIPTION =
@@ -327,7 +328,7 @@ public class DemoDataSeeder implements ApplicationRunner {
      * <p>I campioni citano {@code RFQ-2026-000002} (su database vuoto: la prima richiesta del
      * seeder prende il progressivo 1, questa il 2), hanno righe {@code DEMO-001}…{@code DEMO-004} e
      * i tre fornitori invitati, e validità 31/12/2030. La richiesta nasce {@code SENT} con la
-     * scadenza lontana e da lì non si modifica più: la scadenza non si rinnova (D23). Se una
+     * scadenza lontana e da lì non si modifica più: la scadenza non si rinnova. Se una
      * seconda esecuzione la trova in uno stato che non accetta offerte, il seeder si ferma e chiede
      * di azzerare il database demo invece di mutarla in silenzio.</p>
      */

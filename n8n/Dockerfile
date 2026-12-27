@@ -1,13 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # =====================================================================
-# Istanza n8n della demo pubblica (M11.5).
+# Istanza n8n per la prova locale dell'intake (non è la demo pubblica:
+# sulla demo l'intake resta disattivato).
 #
 # Parte dall'immagine ufficiale bloccata sulla versione verificata in locale
 # (2.17.7) e copia la cartella n8n/ in /files: prompt canonico, schema JSON,
 # cinque PDF di esempio, estrazioni canoniche (allowlist) e workflow esportato.
-# Il filesystem del container è effimero: su Render i dati di n8n (workflow,
-# esecuzioni, utenti) vivono nel PostgreSQL di Neon configurato con DB_TYPE.
+# Il filesystem del container è effimero: i dati di n8n (workflow, esecuzioni,
+# utenti) vivono nel database configurato con DB_TYPE.
 # =====================================================================
 FROM n8nio/n8n:2.17.7
 

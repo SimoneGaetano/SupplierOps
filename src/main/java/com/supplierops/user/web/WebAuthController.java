@@ -7,6 +7,7 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,8 +56,9 @@ public class WebAuthController {
     /** Verifica le credenziali, mette il refresh nel cookie e restituisce il solo access token. */
     @PostMapping("/login")
     WebTokenResponse login(@Valid @RequestBody LoginRequest request,
+                           @RequestHeader(value = "User-Agent", required = false) String userAgent,
                            HttpServletRequest httpRequest, HttpServletResponse response) {
-        TokenResponse tokens = authService.login(request);
+        TokenResponse tokens = authService.login(request, userAgent);
         response.addHeader(HttpHeaders.SET_COOKIE,
                 cookies.refreshCookie(tokens.refreshToken(), tokens.refreshTokenExpiresIn()).toString());
         issueCsrfToken(httpRequest, response);
@@ -65,12 +67,13 @@ public class WebAuthController {
 
     /** Ruota il refresh letto dal cookie e restituisce un nuovo access token; senza cookie → 401. */
     @PostMapping("/refresh")
-    WebTokenResponse refresh(HttpServletRequest httpRequest, HttpServletResponse response) {
+    WebTokenResponse refresh(@RequestHeader(value = "User-Agent", required = false) String userAgent,
+                             HttpServletRequest httpRequest, HttpServletResponse response) {
         String rawToken = cookies.readRefreshToken(httpRequest);
         if (rawToken == null) {
             throw new InvalidRefreshTokenException();
         }
-        TokenResponse tokens = authService.refresh(rawToken);
+        TokenResponse tokens = authService.refresh(rawToken, userAgent);
         response.addHeader(HttpHeaders.SET_COOKIE,
                 cookies.refreshCookie(tokens.refreshToken(), tokens.refreshTokenExpiresIn()).toString());
         issueCsrfToken(httpRequest, response);

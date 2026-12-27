@@ -186,7 +186,7 @@ export function RfqForm({
                 className="rounded-xl border border-border bg-surface p-4"
                 aria-label={`Riga ${index + 1}`}
               >
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]">
+                <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.5fr)_auto]">
                   <Field
                     htmlFor={productId}
                     label="Prodotto"
@@ -287,7 +287,7 @@ export function RfqForm({
                   invitato attivo.
                 </p>
               ) : (
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
                   {supplierOptions.map((supplier) => {
                     const checked = field.value.includes(supplier.id);
                     return (

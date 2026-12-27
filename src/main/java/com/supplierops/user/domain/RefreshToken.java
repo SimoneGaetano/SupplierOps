@@ -63,6 +63,13 @@ public class RefreshToken {
     @Column(name = "last_used_at")
     private Instant lastUsedAt;
 
+    /** Etichetta della sessione: lo User-Agent del browser/client che l'ha aperta. */
+    @Column(name = "user_agent", length = 255)
+    private String userAgent;
+
+    /** Lunghezza della colonna {@code refresh_token.user_agent}. */
+    public static final int MAX_USER_AGENT_LENGTH = 255;
+
     /** Costruttore richiesto da JPA. */
     protected RefreshToken() {
     }
@@ -119,6 +126,10 @@ public class RefreshToken {
         return lastUsedAt;
     }
 
+    public String getUserAgent() {
+        return userAgent;
+    }
+
     public boolean isRevoked() {
         return revokedAt != null;
     }
@@ -139,6 +150,23 @@ public class RefreshToken {
 
     public void markUsed(Instant usedAt) {
         this.lastUsedAt = Objects.requireNonNull(usedAt, "usedAt");
+    }
+
+    /**
+     * Registra lo User-Agent del client come etichetta della sessione. Gli spazi esterni vengono
+     * rimossi, un valore vuoto lascia la colonna vuota (mai una stringa vuota) e un valore più
+     * lungo della colonna viene troncato: uno User-Agent lo sceglie il client e non deve poter far
+     * fallire il login.
+     */
+    public void labelWith(String userAgent) {
+        if (userAgent == null || userAgent.isBlank()) {
+            this.userAgent = null;
+            return;
+        }
+        String trimmed = userAgent.trim();
+        this.userAgent = trimmed.length() > MAX_USER_AGENT_LENGTH
+                ? trimmed.substring(0, MAX_USER_AGENT_LENGTH)
+                : trimmed;
     }
 
     @Override

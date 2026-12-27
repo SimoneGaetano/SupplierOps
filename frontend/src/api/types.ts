@@ -375,3 +375,193 @@ export interface OrderDetailResponse {
   updatedAt: string;
   lines: OrderLineResponse[];
 }
+
+export interface DeliveryLineResponse {
+  id: string;
+  purchaseOrderLineId: string;
+  productId: string;
+  sku: string;
+  description: string;
+  unitOfMeasure: UnitOfMeasure;
+  quantityDelivered: number;
+  note: string | null;
+}
+
+export interface DeliveryDetailResponse {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  deliveredAt: string;
+  receivedBy: string;
+  note: string | null;
+  createdAt: string;
+  lines: DeliveryLineResponse[];
+}
+
+export interface DeliverySummaryResponse {
+  id: string;
+  deliveredAt: string;
+  receivedBy: string;
+  lineCount: number;
+  totalQuantity: number;
+  note: string | null;
+}
+
+export interface DeliveryLineRequest {
+  purchaseOrderLineId: string;
+  quantity: number;
+  note: string | null;
+}
+
+export interface CreateDeliveryRequest {
+  lines: DeliveryLineRequest[];
+  note: string | null;
+}
+
+export type IncidentType =
+  'LATE_DELIVERY' | 'SHORT_QUANTITY' | 'DAMAGED_GOODS' | 'WRONG_ITEM' | 'OTHER';
+
+export type IncidentStatus = 'OPEN' | 'RESOLVED' | 'REJECTED';
+
+export interface IncidentSummaryResponse {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  type: IncidentType;
+  status: IncidentStatus;
+  description: string;
+  openedAt: string;
+  resolvedAt: string | null;
+}
+
+export interface IncidentDetailResponse {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  deliveryId: string | null;
+  deliveryLineId: string | null;
+  type: IncidentType;
+  status: IncidentStatus;
+  description: string;
+  openedBy: string;
+  openedAt: string;
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateIncidentRequest {
+  type: IncidentType;
+  description: string;
+  deliveryId: string | null;
+  deliveryLineId: string | null;
+}
+
+export type UserRole = 'ADMIN' | 'PROCUREMENT_MANAGER' | 'BUYER' | 'VIEWER';
+
+export interface CreateUserRequest {
+  email: string;
+  fullName: string;
+  password: string;
+  roles: UserRole[];
+}
+
+export interface UpdateUserRequest {
+  roles?: UserRole[];
+  active?: boolean;
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** Modifica del proprio profilo: l'unico campo modificabile dall'utente è il nome. */
+export interface UpdateProfileRequest {
+  fullName: string;
+}
+
+export type UserTheme = 'LIGHT' | 'DARK' | 'SYSTEM';
+
+/** Preferenze salvate per utente: tema, barra laterale e righe per pagina degli elenchi. */
+export interface UserPreferencesResponse {
+  theme: UserTheme;
+  sidebarCollapsed: boolean;
+  defaultPageSize: number;
+}
+
+/** Aggiornamento parziale delle preferenze: i campi assenti restano come sono. */
+export interface UpdatePreferencesRequest {
+  theme?: UserTheme;
+  sidebarCollapsed?: boolean;
+  defaultPageSize?: number;
+}
+
+/**
+ * Sessione attiva dell'utente autenticato: la famiglia di refresh token, con l'etichetta del
+ * dispositivo. `current` segna la sessione da cui arriva la richiesta. Mai token né hash.
+ */
+export interface SessionResponse {
+  id: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface CreateSupplierRequest {
+  name: string;
+  vatNumber: string;
+  email: string | null;
+  phone: string | null;
+  addressLine: string | null;
+  city: string | null;
+  postalCode: string | null;
+  countryCode: string;
+}
+
+export interface UpdateSupplierRequest {
+  name?: string;
+  vatNumber?: string;
+  email?: string | null;
+  phone?: string | null;
+  addressLine?: string | null;
+  city?: string | null;
+  postalCode?: string | null;
+  countryCode?: string;
+  active?: boolean;
+}
+
+export interface CreateSupplierContactRequest {
+  fullName: string;
+  email: string;
+  phone: string | null;
+  jobTitle: string | null;
+  primaryContact: boolean;
+}
+
+export interface UpdateSupplierContactRequest {
+  fullName?: string;
+  email?: string;
+  phone?: string | null;
+  jobTitle?: string | null;
+  primaryContact?: boolean;
+}
+
+export interface CreateProductRequest {
+  sku: string;
+  name: string;
+  description: string | null;
+  unitOfMeasure: UnitOfMeasure;
+}
+
+export interface UpdateProductRequest {
+  sku?: string;
+  name?: string;
+  description?: string | null;
+  unitOfMeasure?: UnitOfMeasure;
+  active?: boolean;
+}

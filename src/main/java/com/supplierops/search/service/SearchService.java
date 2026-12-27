@@ -25,7 +25,7 @@ import com.supplierops.search.repository.SearchRepository;
 /**
  * Ricerca globale: una chiamata, cinque sezioni, nessuna AI.
  *
- * <p>Il service valida il termine ({@code q} obbligatoria, fra 2 e 100 caratteri dopo il trim) e
+ * <p>Il service valida il termine ({@code q} obbligatoria, fra 1 e 100 caratteri dopo il trim) e
  * l'elenco delle sezioni richieste, poi interroga il repository <strong>solo per le sezioni
  * chieste</strong>: ciascuna costa una query di ricerca (al massimo cinque voci) più una di
  * conteggio. Le sezioni non richieste tornano vuote, non assenti, così la forma della risposta
@@ -37,9 +37,9 @@ import com.supplierops.search.repository.SearchRepository;
  * filtro della ricerca: un totale che includesse record fuori ambito rivelerebbe che esistono.</p>
  *
  * <p>Il termine arriva a {@link SearchTerm}, che lo porta in minuscolo e rende letterali
- * {@code %}, {@code _} e {@code !}; qui non si concatena mai l'input nella query. Un termine più
- * corto di due caratteri è rifiutato perché una lettera sola produce una scansione senza valore
- * per una barra di ricerca.</p>
+ * {@code %}, {@code _} e {@code !}; qui non si concatena mai l'input nella query. Anche una sola
+ * lettera è un termine valido: la barra di ricerca del frontend cerca già dal primo carattere,
+ * mentre il limite superiore resta a 100 per non mandare in {@code ILIKE} un testo arbitrario.</p>
  */
 @Service
 public class SearchService {
@@ -47,8 +47,8 @@ public class SearchService {
     /** Voci restituite al massimo per sezione: una barra di ricerca mostra i primi risultati. */
     static final int MAX_ITEMS = 5;
 
-    /** Lunghezza minima del termine dopo il trim. */
-    static final int MIN_QUERY_LENGTH = 2;
+    /** Lunghezza minima del termine dopo il trim: una lettera sola basta. */
+    static final int MIN_QUERY_LENGTH = 1;
 
     /** Lunghezza massima del termine dopo il trim. */
     static final int MAX_QUERY_LENGTH = 100;
@@ -107,16 +107,16 @@ public class SearchService {
         return new SearchResponse(term, suppliers, products, rfqs, orders, incidents);
     }
 
-    /** Termine ripulito e validato: 2–100 caratteri dopo il trim. */
+    /** Termine ripulito e validato: 1–100 caratteri dopo il trim. */
     private static String validatedTerm(String q) {
         if (q == null || q.isBlank()) {
             throw new InvalidRequestException("q",
-                    "Il parametro q è obbligatorio e deve contenere almeno 2 caratteri");
+                    "Il parametro q è obbligatorio e non può essere vuoto");
         }
         String term = q.trim();
         if (term.length() < MIN_QUERY_LENGTH) {
             throw new InvalidRequestException("q",
-                    "Il parametro q deve contenere almeno 2 caratteri");
+                    "Il parametro q deve contenere almeno 1 carattere");
         }
         if (term.length() > MAX_QUERY_LENGTH) {
             throw new InvalidRequestException("q",

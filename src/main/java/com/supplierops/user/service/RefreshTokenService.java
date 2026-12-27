@@ -56,14 +56,19 @@ public class RefreshTokenService {
         this.clock = clock;
     }
 
-    /** Primo token di una sessione (login). La famiglia identifica la sessione stessa. */
+    /**
+     * Primo token di una sessione (login). La famiglia identifica la sessione stessa; lo
+     * User-Agent del client diventa l'etichetta della sessione e l'emissione conta come primo uso.
+     */
     @Transactional
-    public IssuedRefreshToken issue(UUID userId, UUID familyId) {
+    public IssuedRefreshToken issue(UUID userId, UUID familyId, String userAgent) {
         Instant now = clock.instant();
         Instant expiresAt = now.plus(properties.refreshTokenTtl());
         String rawToken = generator.generate();
         RefreshToken token = new RefreshToken(UUID.randomUUID(), userId, generator.hash(rawToken),
                 familyId, now, expiresAt);
+        token.labelWith(userAgent);
+        token.markUsed(now);
         repository.save(token);
         return new IssuedRefreshToken(rawToken, familyId, expiresAt);
     }
@@ -71,9 +76,14 @@ public class RefreshTokenService {
     /**
      * Ruota il token presentato. Restituisce vuoto per qualunque token non utilizzabile
      * (inesistente, scaduto, revocato): il chiamante risponde sempre 401 con lo stesso codice.
+     *
+     * <p>Il sostituto nasce nella stessa famiglia e con la stessa scadenza del token presentato;
+     * ne eredita l'etichetta ({@code userAgent}) e, se il client ne manda una nuova, la aggiorna.
+     * {@code last_used_at} del sostituto è l'istante del rinnovo: è il token attivo della
+     * sessione, quindi è lui a dire quando la sessione è stata usata l'ultima volta.</p>
      */
     @Transactional
-    public Optional<RotatedRefreshToken> rotate(String rawToken) {
+    public Optional<RotatedRefreshToken> rotate(String rawToken, String userAgent) {
         Instant now = clock.instant();
         Optional<RefreshToken> found = repository.findByTokenHashForUpdate(generator.hash(rawToken));
         if (found.isEmpty()) {
@@ -98,6 +108,8 @@ public class RefreshTokenService {
         String rawReplacement = generator.generate();
         RefreshToken replacement = new RefreshToken(UUID.randomUUID(), current.getUserId(),
                 generator.hash(rawReplacement), current.getFamilyId(), now, current.getExpiresAt());
+        replacement.labelWith(userAgent == null || userAgent.isBlank() ? current.getUserAgent() : userAgent);
+        replacement.markUsed(now);
         repository.save(replacement);
         current.revoke(now, RefreshTokenRevokedReason.ROTATED, replacement.getId());
         return Optional.of(new RotatedRefreshToken(rawReplacement, current.getUserId(),

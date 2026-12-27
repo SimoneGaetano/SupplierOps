@@ -49,6 +49,12 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
         return Stream.of(
                 Arguments.of("GET", "/api/v1/auth/me", null),
                 Arguments.of("PUT", "/api/v1/users/me/password", "{}"),
+                Arguments.of("PATCH", "/api/v1/users/me", "{}"),
+                Arguments.of("GET", "/api/v1/users/me/preferences", null),
+                Arguments.of("PATCH", "/api/v1/users/me/preferences", "{}"),
+                Arguments.of("GET", "/api/v1/users/me/sessions", null),
+                Arguments.of("DELETE", "/api/v1/users/me/sessions/" + ID, null),
+                Arguments.of("DELETE", "/api/v1/users/me/sessions/others", null),
                 Arguments.of("GET", "/api/v1/users", null),
                 Arguments.of("POST", "/api/v1/users", "{}"),
                 Arguments.of("PATCH", "/api/v1/users/" + ID, "{}"),

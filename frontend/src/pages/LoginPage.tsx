@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/AuthContext';
 import { Logo } from '../components/brand/Logo';
+import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { Field } from '../components/ui/Field';
+import { IconInfo } from '../components/ui/icons';
 import { Input } from '../components/ui/Input';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { ProblemAlert } from '../components/ui/ProblemAlert';
 
 interface LoginForm {
@@ -40,6 +43,7 @@ const DEMO_CREDENTIALS = {
 export function LoginPage() {
   const { status, login } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
   const {
@@ -49,7 +53,20 @@ export function LoginPage() {
     formState: { errors, isSubmitting },
   } = useForm<LoginForm>({ defaultValues: { email: '', password: '' } });
 
-  const from = (location.state as { from?: string } | null)?.from;
+  const state = location.state as { from?: string; notice?: string } | null;
+  const from = state?.from;
+  const passwordChanged = state?.notice === 'password-changed';
+  const [notice, setNotice] = useState(passwordChanged);
+
+  // L'avviso di conferma vive solo nello stato della navigazione: appena letto lo si toglie,
+  // così ricaricando la pagina (o tornando qui più tardi) non resta appeso.
+  useEffect(() => {
+    if (passwordChanged) {
+      setNotice(true);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [passwordChanged, navigate, location.pathname]);
+
   if (status === 'authenticated') {
     return <Navigate to={from && from !== '/login' ? from : '/'} replace />;
   }
@@ -118,7 +135,24 @@ export function LoginPage() {
           </h1>
           <p className="mt-2 text-sm text-text-muted">Accedi al tuo account aziendale.</p>
 
-          <form className="mt-8 space-y-5" onSubmit={(event) => void onSubmit(event)} noValidate>
+          {notice && (
+            <Alert
+              tone="success"
+              icon={<IconInfo className="size-5" />}
+              title="Password aggiornata"
+              className="mt-6"
+            >
+              <p>
+                La nuova password è attiva e tutte le sessioni sono state chiuse: accedi di nuovo.
+              </p>
+            </Alert>
+          )}
+
+          <form
+            className={notice ? 'mt-5 space-y-5' : 'mt-8 space-y-5'}
+            onSubmit={(event) => void onSubmit(event)}
+            noValidate
+          >
             <Field htmlFor="login-email" label="Email" error={errors.email?.message}>
               <Input
                 id="login-email"
@@ -138,11 +172,11 @@ export function LoginPage() {
             </Field>
 
             <Field htmlFor="login-password" label="Password" error={errors.password?.message}>
-              <Input
+              <PasswordInput
                 id="login-password"
-                type="password"
                 autoComplete="current-password"
                 className="login-input"
+                toggleClassName="text-[#5a5a5a] hover:text-[#0b1220]"
                 aria-invalid={errors.password ? true : undefined}
                 aria-describedby={errors.password ? 'login-password-error' : undefined}
                 {...register('password', { required: 'La password è obbligatoria' })}

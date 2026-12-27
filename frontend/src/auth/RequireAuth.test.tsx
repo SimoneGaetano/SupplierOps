@@ -11,6 +11,7 @@ function authValue(overrides: Partial<AuthContextValue>): AuthContextValue {
     user: null,
     login: vi.fn(),
     logout: vi.fn(),
+    updateCurrentUser: vi.fn(),
     ...overrides,
   };
 }

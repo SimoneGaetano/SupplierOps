@@ -149,6 +149,10 @@ public class AppUser {
         this.roles.addAll(toEnumSet(newRoles));
     }
 
+    public void setFullName(String fullName) {
+        this.fullName = Objects.requireNonNull(fullName, "fullName");
+    }
+
     public void setActive(boolean active) {
         this.active = active;
     }

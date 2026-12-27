@@ -11,11 +11,11 @@ interface BootLoaderProps {
 /**
  * Il loader di marca: il cubo che si compone — le tre facce che arrivano da fuori e si uniscono.
  *
- * È lo stesso disegno della splash scritta a mano in `index.html`, che a sua volta viene da
- * `docs/Design/loader.html`: qui serve dentro React, mentre si ricostruisce la sessione dal cookie
- * di refresh. Le animazioni (e il fotogramma fermo con `prefers-reduced-motion`) stanno nel blocco
- * di stile di `index.html`, così esiste una sola definizione del movimento; qui ci sono solo il
- * disegno (classi `.so-boot` e `.f/.t/.l/.r`) e il testo.
+ * È lo stesso disegno della splash scritta a mano in `index.html`: qui serve dentro React, mentre
+ * si ricostruisce la sessione dal cookie di refresh. Le animazioni (e il fotogramma fermo con
+ * `prefers-reduced-motion`) stanno nel blocco di stile di `index.html`, così esiste una sola
+ * definizione del movimento; qui ci sono solo il disegno (classi `.so-boot` e `.f/.t/.l/.r`) e il
+ * testo.
  *
  * Le facce sono i tre poligoni del cubo del marchio (cima, sinistra, destra) con i colori fissi
  * `cube-top`/`cube-left`/`cube-right`, su fondo blu notte: la schermata di avvio non segue il tema

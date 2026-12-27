@@ -363,10 +363,10 @@ class SearchApiTest extends AbstractIncidentApiTest {
         assertValidationError(get("/api/v1/search", buyer), "q");
         assertValidationError(get("/api/v1/search?q=", buyer), "q");
         assertValidationError(get("/api/v1/search?q=%20%20%20", buyer), "q");
-        assertValidationError(get(searchPath("a"), buyer), "q");
         assertValidationError(get(searchPath("a".repeat(101)), buyer), "q");
 
-        // Il confine valido: 100 caratteri passano.
+        // I confini validi: una lettera sola e 100 caratteri passano.
+        assertThat(get(searchPath("a"), buyer).status()).isEqualTo(200);
         assertThat(get(searchPath("a".repeat(100)), buyer).status()).isEqualTo(200);
     }
 

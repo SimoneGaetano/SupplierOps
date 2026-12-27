@@ -2,15 +2,35 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { approveOrder, cancelOrder, getOrder, rejectOrder, submitOrder } from '../../api/endpoints';
-import { ORDER_ID, orderDetail } from '../../test/fixtures';
+import {
+  approveOrder,
+  cancelOrder,
+  createIncident,
+  getOrder,
+  listOrderDeliveries,
+  listOrderIncidents,
+  rejectOrder,
+  submitOrder,
+} from '../../api/endpoints';
+import {
+  DELIVERY_ID,
+  INCIDENT_ID,
+  ORDER_ID,
+  deliverySummary,
+  incidentDetail,
+  incidentSummary,
+  orderDetail,
+} from '../../test/fixtures';
 import { apiError, renderScreen } from '../../test/helpers';
 import { OrderDetailPage } from './OrderDetailPage';
 
 vi.mock('../../api/endpoints', () => ({
   approveOrder: vi.fn(),
   cancelOrder: vi.fn(),
+  createIncident: vi.fn(),
   getOrder: vi.fn(),
+  listOrderDeliveries: vi.fn(),
+  listOrderIncidents: vi.fn(),
   rejectOrder: vi.fn(),
   submitOrder: vi.fn(),
 }));
@@ -20,12 +40,18 @@ const submitOrderMock = vi.mocked(submitOrder);
 const approveOrderMock = vi.mocked(approveOrder);
 const rejectOrderMock = vi.mocked(rejectOrder);
 const cancelOrderMock = vi.mocked(cancelOrder);
+const listOrderDeliveriesMock = vi.mocked(listOrderDeliveries);
+const listOrderIncidentsMock = vi.mocked(listOrderIncidents);
+const createIncidentMock = vi.mocked(createIncident);
 
-function renderOrder(roles: string[] = ['BUYER']) {
+function renderOrder(roles: string[] = ['BUYER'], withIncidentRoute = false) {
   return renderScreen(<OrderDetailPage />, {
     path: '/orders/:orderId',
     route: `/orders/${ORDER_ID}`,
     roles,
+    extraRoutes: withIncidentRoute
+      ? [{ path: '/incidents/:incidentId', element: <div>Dettaglio incidente</div> }]
+      : [],
   });
 }
 
@@ -36,6 +62,11 @@ describe('OrderDetailPage', () => {
     approveOrderMock.mockReset();
     rejectOrderMock.mockReset();
     cancelOrderMock.mockReset();
+    listOrderDeliveriesMock.mockReset();
+    listOrderIncidentsMock.mockReset();
+    createIncidentMock.mockReset();
+    listOrderDeliveriesMock.mockResolvedValue([]);
+    listOrderIncidentsMock.mockResolvedValue([]);
   });
 
   it('in bozza mostra snapshot, totali, riferimenti e «Invia in approvazione»', async () => {
@@ -192,5 +223,78 @@ describe('OrderDetailPage', () => {
     expect(alert).toHaveTextContent("Impossibile caricare l'ordine");
     expect(alert).toHaveTextContent('not_found');
     expect(screen.getByRole('button', { name: /Riprova/ })).toBeInTheDocument();
+  });
+
+  it('mostra le consegne e gli incidenti dell’ordine con i collegamenti al dettaglio', async () => {
+    getOrderMock.mockResolvedValue(
+      orderDetail({ status: 'APPROVED', fulfillmentStatus: 'PARTIALLY_RECEIVED' }),
+    );
+    listOrderDeliveriesMock.mockResolvedValue([deliverySummary()]);
+    listOrderIncidentsMock.mockResolvedValue([incidentSummary()]);
+    renderOrder();
+
+    expect(await screen.findByText('Consegna parziale')).toBeInTheDocument();
+    expect(screen.getByText('Ritardo nella consegna dei guanti')).toBeInTheDocument();
+    const hrefs = (await screen.findAllByRole('link', { name: 'Dettaglio' })).map((link) =>
+      link.getAttribute('href'),
+    );
+    expect(hrefs).toContain(`/deliveries/${DELIVERY_ID}`);
+    expect(hrefs).toContain(`/incidents/${INCIDENT_ID}`);
+  });
+
+  it('«Registra consegna» solo su ordine approvato e per chi scrive; «Apri incidente» mai a VIEWER', async () => {
+    getOrderMock.mockResolvedValueOnce(orderDetail({ status: 'DRAFT' }));
+    const draftView = renderOrder(['BUYER']);
+    expect(await screen.findByText('Bozza')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Registra consegna' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Apri incidente' })).toBeInTheDocument();
+    draftView.unmount();
+
+    getOrderMock.mockResolvedValue(
+      orderDetail({ status: 'APPROVED', fulfillmentStatus: 'NOT_STARTED' }),
+    );
+    const approvedView = renderOrder(['BUYER']);
+    expect(await screen.findByRole('link', { name: 'Registra consegna' })).toHaveAttribute(
+      'href',
+      `/orders/${ORDER_ID}/deliveries/new`,
+    );
+    approvedView.unmount();
+
+    renderOrder(['VIEWER']);
+    expect(await screen.findByText('Approvato')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Registra consegna' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apri incidente' })).not.toBeInTheDocument();
+  });
+
+  it('«Apri incidente» richiede la descrizione, invia tipo e consegna e apre il dettaglio', async () => {
+    const user = userEvent.setup();
+    getOrderMock.mockResolvedValue(orderDetail({ status: 'APPROVED' }));
+    listOrderDeliveriesMock.mockResolvedValue([deliverySummary()]);
+    createIncidentMock.mockResolvedValue(incidentDetail());
+    renderOrder(['BUYER'], true);
+
+    await user.click(await screen.findByRole('button', { name: 'Apri incidente' }));
+    await user.click(screen.getByRole('button', { name: 'Conferma apertura' }));
+    expect(
+      await screen.findByText("La descrizione dell'incidente è obbligatoria"),
+    ).toBeInTheDocument();
+    expect(createIncidentMock).not.toHaveBeenCalled();
+
+    const deliverySelect = screen.getByLabelText('Consegna contestata (facoltativa)');
+    await waitFor(() => expect(deliverySelect.querySelectorAll('option')).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText('Tipo di incidente'), 'DAMAGED_GOODS');
+    await user.selectOptions(deliverySelect, DELIVERY_ID);
+    await user.type(screen.getByLabelText('Descrizione'), 'Collo ammaccato');
+    await user.click(screen.getByRole('button', { name: 'Conferma apertura' }));
+
+    await waitFor(() =>
+      expect(createIncidentMock).toHaveBeenCalledWith(ORDER_ID, {
+        type: 'DAMAGED_GOODS',
+        description: 'Collo ammaccato',
+        deliveryId: DELIVERY_ID,
+        deliveryLineId: null,
+      }),
+    );
+    expect(await screen.findByText('Dettaglio incidente')).toBeInTheDocument();
   });
 });

@@ -18,8 +18,13 @@ import org.springframework.stereotype.Service;
  *
  * <p>Il token contiene solo ciò che serve a prendere decisioni di autorizzazione senza un lookup
  * in database: {@code sub} (id utente), {@code roles}, {@code jti} (identificativo del token),
- * più {@code iss}, {@code aud}, {@code iat} ed {@code exp}. L'email non viaggia nel token: è un
- * dato personale e non serve al controllo degli accessi.</p>
+ * {@code sid} (identificativo della sessione: la famiglia del refresh token da cui il token è
+ * stato emesso), più {@code iss}, {@code aud}, {@code iat} ed {@code exp}. L'email non viaggia
+ * nel token: è un dato personale e non serve al controllo degli accessi.</p>
+ *
+ * <p>{@code sid} serve all'elenco delle sessioni attive: dice quale sessione è quella corrente
+ * senza leggere il cookie del refresh, che accompagna solo le rotte di sessione web. La famiglia
+ * resta la stessa a ogni rotazione, quindi {@code sid} non cambia con i rinnovi.</p>
  *
  * <p>Il token è firmato con il segreto HMAC configurato; il decoder ricostruisce le authorities
  * dal claim {@code roles} aggiungendo il prefisso {@code ROLE_}. La durata arriva da
@@ -38,7 +43,7 @@ public class AccessTokenService {
         this.clock = clock;
     }
 
-    public String createAccessToken(UUID userId, Collection<String> roles) {
+    public String createAccessToken(UUID userId, Collection<String> roles, UUID sessionId) {
         Instant issuedAt = clock.instant();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.jwt().issuer())
@@ -48,6 +53,7 @@ public class AccessTokenService {
                 .expiresAt(issuedAt.plus(properties.accessTokenTtl()))
                 .id(UUID.randomUUID().toString())
                 .claim("roles", List.copyOf(roles))
+                .claim("sid", sessionId.toString())
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).type("JWT").build();
         return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

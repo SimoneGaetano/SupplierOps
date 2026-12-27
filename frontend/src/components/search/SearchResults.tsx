@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 
 import type { SearchItemResponse, SearchResponse, SearchSectionKey } from '../../api/types';
+import type { AppDestination } from '../../lib/appDirectory';
 import { formatText } from '../../lib/format';
 
 interface Section {
@@ -26,6 +27,8 @@ const SECTIONS: Section[] = [
     listLabel: 'Vedi tutte le richieste',
   },
   { key: 'orders', title: 'Ordini', listTo: '/orders', listLabel: 'Vedi tutti gli ordini' },
+  // L'elenco degli incidenti non ha un filtro testuale (`q`): le voci aprono il dettaglio e il
+  // totale resta nella riga della sezione.
   { key: 'incidents', title: 'Incidenti' },
 ];
 
@@ -74,32 +77,67 @@ function ItemLabel({ item, onNavigate }: { item: SearchItemResponse; onNavigate?
       </Link>
     );
   }
-  // Gli incidenti si apriranno con M14.5: qui si leggono soltanto.
-  return <span className="font-medium text-text">{item.label}</span>;
+  // Incidente: apre il dettaglio della contestazione.
+  return (
+    <Link
+      className="font-medium text-primary-ink hover:underline"
+      to={`/incidents/${item.id}`}
+      onClick={onNavigate}
+    >
+      {item.label}
+    </Link>
+  );
 }
 
 interface SearchResultsProps {
   data: SearchResponse;
+  /** Pagine e sezioni dell'app che corrispondono al termine, cercate nel browser. */
+  appMatches?: AppDestination[];
   /** Chiamata quando si sceglie un risultato o «Vedi tutti» (chiude il pannello, se è un overlay). */
   onNavigate?: () => void;
 }
 
 /**
- * Risultati della ricerca globale: cinque sezioni, ognuna con il proprio totale.
+ * Risultati della ricerca globale: pagine e sezioni dell'app, poi cinque sezioni di record,
+ * ognuna con il proprio totale.
  *
- * L'API restituisce al massimo 5 voci per sezione; dove esiste un elenco (fornitori, prodotti,
- * richieste, ordini) «Vedi tutti» porta all'elenco filtrato con lo stesso `q`. Gli incidenti non
- * hanno ancora una pagina (M14.5): si dice solo quanti risultati restano.
+ * L'API restituisce al massimo 5 voci per sezione; dove esiste un elenco con filtro `q` (fornitori,
+ * prodotti, richieste, ordini) «Vedi tutti» porta all'elenco filtrato con lo stesso termine. Gli
+ * incidenti si aprono sul dettaglio e il loro elenco non ha un filtro testuale: sotto la sezione si
+ * dice solo quanti risultati restano. Le voci «Pagine e impostazioni» sono cercate nel browser
+ * (`lib/appDirectory`) e portano alla pagina o alla sezione giusta: sono risultati veri anche
+ * quando l'API non trova nulla.
  */
-export function SearchResults({ data, onNavigate }: SearchResultsProps) {
-  const hasResults = SECTIONS.some((section) => data[section.key].total > 0);
-  if (!hasResults) {
+export function SearchResults({ data, appMatches = [], onNavigate }: SearchResultsProps) {
+  const hasRecords = SECTIONS.some((section) => data[section.key].total > 0);
+  if (!hasRecords && appMatches.length === 0) {
     return <p className="text-sm text-text-muted">Nessun risultato per «{data.query}».</p>;
   }
   const query = encodeURIComponent(data.query);
 
   return (
     <div className="space-y-4">
+      {appMatches.length > 0 && (
+        <section aria-label="Pagine e impostazioni">
+          <h3 className="mb-1 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+            Pagine e impostazioni · {appMatches.length}
+          </h3>
+          <ul className="space-y-1 text-sm">
+            {appMatches.map((destination) => (
+              <li key={destination.id} className="flex flex-wrap items-baseline gap-x-2">
+                <Link
+                  className="font-medium text-primary-ink hover:underline"
+                  to={destination.to}
+                  onClick={onNavigate}
+                >
+                  {destination.label}
+                </Link>
+                <span className="text-text-muted">{destination.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {SECTIONS.map(({ key, title, listTo, listLabel }) => {
         const section = data[key];
         if (section.total === 0) {

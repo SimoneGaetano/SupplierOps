@@ -254,3 +254,70 @@ export function IconMinus(props: IconProps) {
     </Icon>
   );
 }
+
+/** Incidenti: triangolo di attenzione con punto esclamativo. */
+export function IconIncidents(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4.5 21 19.5H3z" />
+      <path d="M12 10v4.5M12 17h.01" />
+    </Icon>
+  );
+}
+
+/** Consegne: camion con il carico. */
+export function IconDelivery(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 6.5h10.5v10H3z" />
+      <path d="M13.5 10h4l3 3v3.5h-7z" />
+      <circle cx="7" cy="18" r="1.8" />
+      <circle cx="17" cy="18" r="1.8" />
+    </Icon>
+  );
+}
+
+/** Utenti: due persone. */
+export function IconUsers(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="9" cy="8.5" r="3.2" />
+      <path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
+      <path d="M16 5.6a3.2 3.2 0 0 1 0 5.8" />
+      <path d="M17.5 14.8c1.8.6 3 2.3 3 4.7" />
+    </Icon>
+  );
+}
+
+/** Password: chiave. */
+export function IconKey(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="15.5" r="3.5" />
+      <path d="m10.5 13 8-8" />
+      <path d="m15.5 8 2.5 2.5" />
+      <path d="m18 5.5 2 2" />
+    </Icon>
+  );
+}
+
+/** Occhio aperto: il campo password è in chiaro. */
+export function IconEye(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </Icon>
+  );
+}
+
+/** Occhio barrato: la password è nascosta. */
+export function IconEyeOff(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+      <path d="m4 4 16 16" />
+    </Icon>
+  );
+}

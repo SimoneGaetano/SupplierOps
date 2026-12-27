@@ -9,6 +9,8 @@ export interface AuthContextValue {
   user: UserResponse | null;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Sostituisce l'utente in sessione dopo una modifica del proprio profilo (per esempio il nome). */
+  updateCurrentUser: (user: UserResponse) => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

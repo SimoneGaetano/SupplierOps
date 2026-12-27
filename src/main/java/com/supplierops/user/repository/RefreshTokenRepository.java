@@ -1,6 +1,7 @@
 package com.supplierops.user.repository;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,6 +33,20 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from RefreshToken t where t.tokenHash = :tokenHash")
     Optional<RefreshToken> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
+
+    /**
+     * Tutte le righe di un utente, dalla più recente. Le sessioni attive si ricostruiscono
+     * raggruppando per famiglia: dentro una famiglia attiva esiste una sola riga non revocata e
+     * non scaduta (la rotazione revoca la precedente). Una query sola, niente accesso per riga.
+     */
+    List<RefreshToken> findByUserIdOrderByIssuedAtDesc(UUID userId);
+
+    /**
+     * Righe di una famiglia filtrate per utente: serve a capire se una sessione esiste
+     * <strong>per chi la chiede</strong> prima di revocarla (una sessione altrui non deve
+     * rivelarsi con un 403: risponde 404 come una sessione inesistente).
+     */
+    List<RefreshToken> findByFamilyIdAndUserId(UUID familyId, UUID userId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

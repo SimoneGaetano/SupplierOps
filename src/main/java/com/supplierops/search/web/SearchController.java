@@ -45,8 +45,9 @@ public class SearchController {
      * Cerca il termine in tutte le sezioni richieste.
      *
      * <p>{@code q} è obbligatoria: il parametro mancante produce già un 400 nel formato degli
-     * altri errori; vuoto, di soli spazi, di un carattere o oltre 100 lo rifiuta il service con lo
-     * stesso formato. {@code types} accetta i cinque nomi separati da virgola (o ripetuti).</p>
+     * altri errori; vuoto, di soli spazi o oltre 100 lo rifiuta il service con lo stesso formato
+     * (una lettera sola è un termine valido). {@code types} accetta i cinque nomi separati da
+     * virgola (o ripetuti).</p>
      */
     @GetMapping
     @Operation(
@@ -60,7 +61,7 @@ public class SearchController {
                     letterale. Utenti e offerte non sono inclusi.""",
             parameters = {
                     @Parameter(name = "q", required = true,
-                            description = "Testo cercato, 2–100 caratteri dopo il trim; % _ ! sono letterali",
+                            description = "Testo cercato, 1–100 caratteri dopo il trim; % _ ! sono letterali",
                             example = "ronchi"),
                     @Parameter(name = "types",
                             description = "Sezioni da cercare separate da virgola: suppliers, products, rfqs, orders, incidents. Assente o vuoto = tutte",
@@ -72,7 +73,7 @@ public class SearchController {
                                     schema = @Schema(implementation = SearchResponse.class),
                                     examples = @ExampleObject(name = "ricerca", value = EXAMPLE))),
                     @ApiResponse(responseCode = "400",
-                            description = "q mancante, vuota, di soli spazi, più corta di 2 o più lunga di 100 caratteri, oppure types con un nome sconosciuto",
+                            description = "q mancante, vuota, di soli spazi o più lunga di 100 caratteri, oppure types con un nome sconosciuto",
                             content = @Content(mediaType = "application/problem+json",
                                     schema = @Schema(implementation = ProblemDetail.class)))
             })

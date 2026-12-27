@@ -206,8 +206,24 @@ class DatabaseIntegrationTest {
         // Flyway stesso conferma che non resta nulla da applicare.
         MigrationInfo current = flyway.info().current();
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("9");
+        assertThat(current.getVersion().getVersion()).isEqualTo("10");
         assertThat(flyway.info().pending()).isEmpty();
+
+        // M14.5 (V10) aggiunge l'etichetta della sessione sul refresh token e la tabella delle
+        // preferenze utente: una riga per utente e i valori ammessi fissati dal database.
+        assertThat(jdbcTemplate.queryForObject("""
+                select is_nullable from information_schema.columns
+                 where table_schema = 'public' and table_name = 'refresh_token'
+                   and column_name = 'user_agent'
+                """, String.class)).isEqualTo("YES");
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from information_schema.tables
+                 where table_schema = 'public' and table_name = 'user_preferences'
+                """, Integer.class)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("""
+                select indexdef from pg_indexes
+                 where schemaname = 'public' and indexname = 'uq_user_preferences_user'
+                """, String.class)).contains("UNIQUE", "user_id");
 
         // M11 non aggiunge tabelle: aggiunge la provenienza dell'offerta e la chiave di
         // idempotenza dell'intake, quest'ultima unica. Le offerte già presenti restano MANUAL.

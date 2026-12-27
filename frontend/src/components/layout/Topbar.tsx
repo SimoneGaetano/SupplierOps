@@ -37,7 +37,7 @@ export function Topbar({ onOpenSearch, onOpenDrawer, collapsed, onToggleCollapse
         type="button"
         onClick={onOpenDrawer}
         aria-label="Apri il menu"
-        className="rounded-lg border border-border bg-surface p-2 text-text-muted hover:bg-surface-muted hover:text-text lg:hidden"
+        className="rounded-lg border border-border bg-surface p-2.5 text-text-muted hover:bg-surface-muted hover:text-text sm:p-2 lg:hidden"
       >
         <IconMenu className="size-4" />
       </button>
@@ -60,11 +60,11 @@ export function Topbar({ onOpenSearch, onOpenDrawer, collapsed, onToggleCollapse
         type="button"
         onClick={onOpenSearch}
         aria-label="Apri la ricerca globale"
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm text-text-muted hover:bg-surface-muted hover:text-text sm:max-w-xl"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-left text-base text-text-muted hover:bg-surface-muted hover:text-text sm:max-w-xl sm:py-2 sm:text-sm"
       >
         <IconSearch className="size-4 shrink-0" />
         <span className="hidden truncate sm:inline">
-          Cerca fornitori, prodotti, richieste, ordini, incidenti…
+          Cerca fornitori, prodotti, richieste, ordini, incidenti, impostazioni…
         </span>
         <kbd className="ml-auto hidden shrink-0 rounded border border-border bg-surface-muted px-1.5 py-0.5 font-sans text-[10px] text-text-muted sm:inline">
           {shortcut}

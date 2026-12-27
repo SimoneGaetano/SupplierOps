@@ -184,14 +184,14 @@
   --color-night-text: #e8eef6;
   --color-night-muted: #a9b7c9;
 
-  /* Colori fissi del cubo del marchio: gli stessi di docs/Design/logo/supplierops-logo.svg.
-     Non dipendono dal tema (a differenza dei token primary*), quindi il cubo è sempre crema e rame. */
+  /* Colori fissi del cubo del marchio. Non dipendono dal tema (a differenza dei token primary*),
+     quindi il cubo è sempre crema e rame. */
   --color-cube-top: #f9e9df;
   --color-cube-left: #a9471f;
   --color-cube-right: #8f391a;
 
-  /* Testo delle schermate di avvio (splash e BootLoader): crema su blu notte, come nel file di
-     design `docs/Design/loader.html`. Anche questo non segue il tema. */
+  /* Testo delle schermate di avvio (splash e BootLoader): crema su blu notte. Anche questo non
+     segue il tema. */
   --color-cream: #f9e9df;
 }
 

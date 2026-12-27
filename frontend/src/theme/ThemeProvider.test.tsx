@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeSwitcher } from '../components/ui/ThemeSwitcher';
 import { ThemeProvider } from './ThemeProvider';
 import { THEME_STORAGE_KEY } from './theme';
+
+// Il tasto del tema salva la scelta nelle preferenze dell'utente: qui la chiamata è finta.
+vi.mock('../api/endpoints', () => ({
+  updatePreferences: vi.fn().mockImplementation(async (patch: unknown) => ({
+    theme: 'SYSTEM',
+    sidebarCollapsed: false,
+    defaultPageSize: 10,
+    ...(patch as object),
+  })),
+}));
 
 interface MediaStub {
   dispatch: (matches: boolean) => void;
@@ -33,10 +44,13 @@ function stubPrefersDark(initial: boolean): MediaStub {
 }
 
 function renderSwitcher() {
+  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   return render(
-    <ThemeProvider>
-      <ThemeSwitcher />
-    </ThemeProvider>,
+    <QueryClientProvider client={client}>
+      <ThemeProvider>
+        <ThemeSwitcher />
+      </ThemeProvider>
+    </QueryClientProvider>,
   );
 }
 

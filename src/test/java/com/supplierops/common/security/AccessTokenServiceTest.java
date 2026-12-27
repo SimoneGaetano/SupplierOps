@@ -32,6 +32,7 @@ class AccessTokenServiceTest {
 
     private static final String SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef";
     private static final Instant NOW = Instant.parse("2026-12-06T10:00:00Z");
+    private static final UUID SESSION_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
     private final SecretKey key = new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     private final Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -58,7 +59,7 @@ class AccessTokenServiceTest {
     void createsHs256TokenWithExpectedClaims() {
         UUID userId = UUID.randomUUID();
 
-        String token = service.createAccessToken(userId, List.of("ADMIN", "BUYER"));
+        String token = service.createAccessToken(userId, List.of("ADMIN", "BUYER"), SESSION_ID);
         Jwt jwt = decoder.decode(token);
 
         assertThat(jwt.getHeaders()).containsEntry("alg", "HS256");
@@ -67,6 +68,7 @@ class AccessTokenServiceTest {
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("supplierops");
         assertThat(jwt.getAudience()).containsExactly("supplierops-api");
         assertThat(jwt.getClaimAsStringList("roles")).containsExactly("ADMIN", "BUYER");
+        assertThat(jwt.getClaimAsString("sid")).isEqualTo(SESSION_ID.toString());
         assertThat(jwt.getId()).isNotBlank();
         assertThat(jwt.getIssuedAt()).isEqualTo(NOW);
         assertThat(jwt.getExpiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(15)));
@@ -77,8 +79,8 @@ class AccessTokenServiceTest {
     void eachTokenHasItsOwnJti() {
         UUID userId = UUID.randomUUID();
 
-        Jwt first = decoder.decode(service.createAccessToken(userId, List.of("VIEWER")));
-        Jwt second = decoder.decode(service.createAccessToken(userId, List.of("VIEWER")));
+        Jwt first = decoder.decode(service.createAccessToken(userId, List.of("VIEWER"), SESSION_ID));
+        Jwt second = decoder.decode(service.createAccessToken(userId, List.of("VIEWER"), SESSION_ID));
 
         assertThat(first.getId()).isNotEqualTo(second.getId());
     }

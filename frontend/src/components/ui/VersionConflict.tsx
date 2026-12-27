@@ -13,9 +13,8 @@ interface VersionConflictProps {
  * Conflitto di versione (`409 version_conflict`): qualcun altro ha modificato il record dopo il
  * nostro caricamento. Non si riprova alla cieca: si ricarica il dato e si rifà la modifica.
  *
- * In M13 le schermate sono in sola lettura, quindi il riquadro non è ancora raggiungibile da una
- * modifica; il componente è pronto per i form transazionali (la prima sarà la parte 2
- * dell'interfaccia) e `ProblemAlert` lo mostra da solo quando arriva quel codice.
+ * Lo mostra `ProblemAlert` da solo, quando arriva quel codice dai moduli transazionali (richiesta
+ * di offerta, offerta, ordine), con il pulsante per ricaricare i dati.
  */
 export function VersionConflict({ detail, onReload }: VersionConflictProps) {
   return (

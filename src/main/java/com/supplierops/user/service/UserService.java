@@ -26,6 +26,7 @@ import com.supplierops.user.domain.UserRole;
 import com.supplierops.user.dto.ChangePasswordRequest;
 import com.supplierops.user.dto.CreateUserRequest;
 import com.supplierops.user.dto.UpdateUserRequest;
+import com.supplierops.user.dto.UpdateProfileRequest;
 import com.supplierops.user.dto.UserResponse;
 import com.supplierops.user.repository.AppUserRepository;
 
@@ -192,6 +193,19 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserResponse getCurrent(UUID userId) {
         return mapper.toResponse(getById(userId));
+    }
+
+    /**
+     * Modifica del proprio profilo: solo il nome completo. Email, ruoli e stato di attivazione
+     * restano di competenza dell'amministratore (o del bootstrap) e non sono toccati: la richiesta
+     * non li contiene proprio. Il nome viene ripulito dagli spazi esterni.
+     */
+    @Transactional
+    public UserResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        AppUser user = getById(userId);
+        user.setFullName(request.fullName().trim());
+        userRepository.save(user);
+        return mapper.toResponse(user);
     }
 
     @Transactional(readOnly = true)

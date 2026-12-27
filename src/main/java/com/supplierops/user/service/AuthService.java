@@ -64,7 +64,7 @@ public class AuthService {
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    public TokenResponse login(LoginRequest request) {
+    public TokenResponse login(LoginRequest request, String userAgent) {
         String email = request.email().trim();
         Optional<AppUser> found = userRepository.findByEmailIgnoreCase(email);
         boolean credentialsMatch = found
@@ -74,11 +74,11 @@ public class AuthService {
             securityEvents.loginFailed(email);
             throw new InvalidCredentialsException();
         }
-        return issueTokens(found.get(), UUID.randomUUID());
+        return issueTokens(found.get(), UUID.randomUUID(), userAgent);
     }
 
-    public TokenResponse refresh(String rawToken) {
-        RotatedRefreshToken rotated = refreshTokenService.rotate(rawToken)
+    public TokenResponse refresh(String rawToken, String userAgent) {
+        RotatedRefreshToken rotated = refreshTokenService.rotate(rawToken, userAgent)
                 .orElseThrow(InvalidRefreshTokenException::new);
         Optional<AppUser> user = userRepository.findById(rotated.userId());
         if (user.isEmpty() || !user.get().isActive()) {
@@ -86,7 +86,8 @@ public class AuthService {
                     RefreshTokenRevokedReason.USER_DISABLED);
             throw new InvalidRefreshTokenException();
         }
-        String accessToken = accessTokenService.createAccessToken(user.get().getId(), roleNames(user.get()));
+        String accessToken = accessTokenService.createAccessToken(user.get().getId(), roleNames(user.get()),
+                rotated.familyId());
         return new TokenResponse(accessToken, TOKEN_TYPE, accessTokenService.accessTokenTtlSeconds(),
                 rotated.rawToken(), secondsUntil(rotated.expiresAt()));
     }
@@ -100,9 +101,9 @@ public class AuthService {
         return userService.getCurrent(userId);
     }
 
-    private TokenResponse issueTokens(AppUser user, UUID familyId) {
-        String accessToken = accessTokenService.createAccessToken(user.getId(), roleNames(user));
-        IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), familyId);
+    private TokenResponse issueTokens(AppUser user, UUID familyId, String userAgent) {
+        String accessToken = accessTokenService.createAccessToken(user.getId(), roleNames(user), familyId);
+        IssuedRefreshToken refreshToken = refreshTokenService.issue(user.getId(), familyId, userAgent);
         return new TokenResponse(accessToken, TOKEN_TYPE, accessTokenService.accessTokenTtlSeconds(),
                 refreshToken.rawToken(), secondsUntil(refreshToken.expiresAt()));
     }

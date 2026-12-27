@@ -20,8 +20,7 @@ import { TableSkeleton } from '../../components/ui/Skeleton';
 import { formatBusinessDate, formatInstant } from '../../lib/format';
 import { RFQ_STATUS, RFQ_STATUSES } from '../../lib/status';
 import { useDebouncedValue } from '../../lib/useDebouncedValue';
-
-const PAGE_SIZE = 10;
+import { useDefaultPageSize } from '../../preferences/useUserPreferences';
 
 /**
  * Elenco delle richieste di offerta: filtro `q` (numero o titolo), stato, ordinamento e
@@ -32,6 +31,7 @@ const PAGE_SIZE = 10;
  */
 export function RfqsPage() {
   const { canWrite } = usePermissions();
+  const pageSize = useDefaultPageSize();
   const [searchParams] = useSearchParams();
   const queryFromUrl = (searchParams.get('q') ?? '').trim();
   const [qInput, setQInput] = useState(queryFromUrl);
@@ -46,14 +46,14 @@ export function RfqsPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [q, statusFilter, sort]);
+  }, [q, statusFilter, sort, pageSize]);
 
   const query = useQuery({
-    queryKey: ['rfqs', { page, q, statusFilter, sort }],
+    queryKey: ['rfqs', { page, q, statusFilter, sort, pageSize }],
     queryFn: () =>
       listRfqs({
         page,
-        size: PAGE_SIZE,
+        size: pageSize,
         q: q || undefined,
         status: statusFilter === '' ? undefined : (statusFilter as RfqStatus),
         sort,
@@ -83,8 +83,8 @@ export function RfqsPage() {
       />
 
       <Card className="p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field htmlFor="rfqs-q" label="Cerca per numero o titolo" className="sm:col-span-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <Field htmlFor="rfqs-q" label="Cerca per numero o titolo" className="md:col-span-2">
             <Input
               id="rfqs-q"
               type="search"

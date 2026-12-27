@@ -1,6 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../auth/AuthContext';
+import { usePermissions } from '../../auth/usePermissions';
 import { cx } from '../../lib/cx';
 import { Logo, LogoMark } from '../brand/Logo';
 import { Button } from '../ui/Button';
@@ -8,11 +9,13 @@ import {
   IconChart,
   IconClose,
   IconHome,
+  IconIncidents,
   IconLogout,
   IconOrders,
   IconProducts,
   IconRfq,
   IconSuppliers,
+  IconUsers,
 } from '../ui/icons';
 
 interface NavItem {
@@ -23,13 +26,14 @@ interface NavItem {
 }
 
 /**
- * Voci della navigazione, raggruppate per area: solo quelle che esistono in questa versione.
+ * Voci della navigazione, raggruppate per area: solo quelle che esistono.
  *
- * Il gruppo «Approvvigionamento» ha richieste di offerta e ordini (le offerte si aprono dalla
- * richiesta o dall'elenco). Consegne, incidenti e utenti non compaiono finché non esistono le loro
- * pagine (M14.5): una voce che porta a «pagina non trovata» è peggio di una voce assente.
+ * «Approvvigionamento» ha richieste di offerta, ordini e incidenti; le offerte e le consegne si
+ * aprono dalla richiesta o dall'ordine (l'API non ha un elenco generale di consegne). Il gruppo
+ * «Amministrazione» con gli utenti compare soltanto a chi ha il ruolo ADMIN: la regola vera resta
+ * sul server, che risponde 403 agli altri.
  */
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+const NAV_GROUPS: { label: string; adminOnly?: boolean; items: NavItem[] }[] = [
   {
     label: 'Generale',
     items: [
@@ -44,13 +48,21 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/rfqs', label: 'Richieste di offerta', Icon: IconRfq, end: false },
       { to: '/orders', label: 'Ordini', Icon: IconOrders, end: false },
+      { to: '/incidents', label: 'Incidenti', Icon: IconIncidents, end: false },
     ],
+  },
+  {
+    label: 'Amministrazione',
+    adminOnly: true,
+    items: [{ to: '/users', label: 'Utenti', Icon: IconUsers, end: false }],
   },
 ];
 
 interface SidebarProps {
   /** Solo icone e iniziali: la barra si restringe a 64 px. */
   collapsed?: boolean;
+  /** Pannello a scomparsa su schermo stretto: più largo, così nomi e righe respirano. */
+  wide?: boolean;
   /** Su schermo stretto la barra vive in un pannello a scomparsa: al clic si chiude. */
   onNavigate?: () => void;
   /** Chiude il pannello a scomparsa: mostra la X in alto, accanto al marchio. */
@@ -71,13 +83,23 @@ function initials(fullName: string | undefined): string {
 }
 
 /**
- * Barra laterale: marchio, navigazione fra le aree, e in fondo l'utente con i ruoli e l'uscita.
- * Il selettore del tema sta nella barra in alto a destra. Da `lg` in su è fissa (collassabile a
- * sole icone); sotto, vive in un pannello a scomparsa aperto dal pulsante del menu.
+ * Barra laterale: marchio, navigazione fra le aree, e in fondo la riga dell'utente (pallino con
+ * le iniziali e nome) che apre «Account e impostazioni» (`/settings`) più l'uscita. Il selettore
+ * del tema sta nella barra in alto a destra. Da `lg` in su è fissa (collassabile a sole icone e
+ * alta quanto lo schermo: non scorre con la pagina); sotto, vive in un pannello a scomparsa aperto
+ * dal pulsante del menu, più largo (`wide`) e con voci e testi più grandi.
  */
-export function Sidebar({ collapsed = false, onNavigate, onClose, className }: SidebarProps) {
+export function Sidebar({
+  collapsed = false,
+  wide = false,
+  onNavigate,
+  onClose,
+  className,
+}: SidebarProps) {
   const { user, logout } = useAuth();
+  const { isAdmin } = usePermissions();
   const navigate = useNavigate();
+  const groups = NAV_GROUPS.filter((group) => !group.adminOnly || isAdmin);
 
   const onLogout = async () => {
     await logout();
@@ -88,7 +110,7 @@ export function Sidebar({ collapsed = false, onNavigate, onClose, className }: S
     <aside
       className={cx(
         'flex shrink-0 flex-col border-r border-border bg-surface',
-        collapsed ? 'w-16' : 'w-60',
+        collapsed ? 'w-16' : wide ? 'w-72' : 'w-60',
         className,
       )}
     >
@@ -124,13 +146,13 @@ export function Sidebar({ collapsed = false, onNavigate, onClose, className }: S
         aria-label="Navigazione principale"
         className="flex-1 space-y-4 overflow-y-auto px-2 py-2"
       >
-        {NAV_GROUPS.map((group, groupIndex) => (
+        {groups.map((group, groupIndex) => (
           <div
             key={group.label}
             className={cx('space-y-1', groupIndex > 0 && 'border-t border-border pt-3')}
           >
             {!collapsed ? (
-              <p className="px-2 pb-1 text-[11px] font-semibold tracking-wide text-text-muted uppercase">
+              <p className="px-2 pb-1 text-xs font-semibold tracking-wide text-text-muted uppercase lg:text-[11px]">
                 {group.label}
               </p>
             ) : (
@@ -145,7 +167,7 @@ export function Sidebar({ collapsed = false, onNavigate, onClose, className }: S
                 title={collapsed ? label : undefined}
                 className={({ isActive }) =>
                   cx(
-                    'flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition-colors',
+                    'flex items-center gap-3 rounded-lg px-2 py-3 text-base transition-colors lg:py-2 lg:text-sm',
                     collapsed && 'justify-center',
                     isActive
                       ? 'bg-primary-soft font-semibold text-primary-ink'
@@ -161,26 +183,39 @@ export function Sidebar({ collapsed = false, onNavigate, onClose, className }: S
         ))}
       </nav>
 
-      <div className="space-y-3 border-t border-border px-2 py-3">
-        <div className={cx('flex items-center gap-2', collapsed && 'justify-center')}>
+      <div className="space-y-2 border-t border-border px-2 py-3">
+        <NavLink
+          to="/settings"
+          onClick={onNavigate}
+          aria-label={`Account e impostazioni — ${user?.fullName ?? 'profilo'}`}
+          title="Account e impostazioni"
+          className={({ isActive }) =>
+            cx(
+              'flex items-center gap-2 rounded-lg px-2 py-3 transition-colors lg:py-2',
+              collapsed && 'justify-center',
+              isActive
+                ? 'bg-primary-soft font-semibold text-primary-ink'
+                : 'text-text hover:bg-surface-muted',
+            )
+          }
+        >
           <span
             aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-text-muted"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-muted text-sm font-semibold text-text-muted lg:size-8 lg:text-xs"
           >
             {initials(user?.fullName)}
           </span>
           {!collapsed && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-text">{user?.fullName}</p>
-              <p className="truncate text-xs text-text-muted">{user?.roles.join(', ')}</p>
-            </div>
-          )}
-          {collapsed && (
-            <span className="sr-only">
-              {user?.fullName} — {user?.roles.join(', ')}
+            <span className="min-w-0">
+              <span className="block truncate text-base font-medium text-text lg:text-sm">
+                {user?.fullName}
+              </span>
+              <span className="block truncate text-sm text-text-muted lg:text-xs">
+                {user?.roles.join(', ')}
+              </span>
             </span>
           )}
-        </div>
+        </NavLink>
 
         <Button
           variant="ghost"

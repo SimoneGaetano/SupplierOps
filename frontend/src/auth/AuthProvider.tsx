@@ -68,7 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('anonymous');
   }, []);
 
-  const value = useMemo(() => ({ status, user, login, logout }), [status, user, login, logout]);
+  const updateCurrentUser = useCallback((next: UserResponse) => {
+    setUser(next);
+  }, []);
+
+  const value = useMemo(
+    () => ({ status, user, login, logout, updateCurrentUser }),
+    [status, user, login, logout, updateCurrentUser],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

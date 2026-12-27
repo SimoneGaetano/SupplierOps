@@ -187,8 +187,8 @@ export function OfferDetailPage() {
 
       <section aria-label="Dati dell'offerta" className="space-y-3">
         <h2 className="text-sm font-semibold text-text">Dati dell&apos;offerta</h2>
-        <Card className="p-5">
-          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <Card className="p-4 sm:p-5">
+          <dl className="grid gap-4 text-sm md:grid-cols-2 lg:grid-cols-3">
             <DetailItem label="Fornitore" value={offer.supplierName} />
             <DetailItem label="Valuta" value={offer.currency} />
             <DetailItem label="Totale" value={formatMoney(offer.total, offer.currency)} />
@@ -209,7 +209,7 @@ export function OfferDetailPage() {
             <DetailItem
               label="Nota"
               value={formatText(offer.note)}
-              className="sm:col-span-2 lg:col-span-3"
+              className="md:col-span-2 lg:col-span-3"
             />
           </dl>
         </Card>

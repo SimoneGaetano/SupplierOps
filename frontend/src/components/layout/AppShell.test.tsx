@@ -21,6 +21,7 @@ function authValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue 
     },
     login: vi.fn(),
     logout: vi.fn().mockResolvedValue(undefined),
+    updateCurrentUser: vi.fn(),
     ...overrides,
   };
 }
@@ -66,6 +67,7 @@ describe('AppShell', () => {
       'KPI fornitori',
       'Richieste di offerta',
       'Ordini',
+      'Incidenti',
     ]);
     expect(within(nav).getByText('Generale')).toBeInTheDocument();
     expect(within(nav).getByText('Approvvigionamento')).toBeInTheDocument();
@@ -74,10 +76,45 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Panoramica' })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('main')).toHaveTextContent('Elenco fornitori');
 
-    // Nessuna voce verso pagine che non esistono in questa versione (M14.5).
-    for (const missing of ['Offerte', 'Consegne', 'Incidenti', 'Utenti']) {
+    // Nessuna voce verso pagine che non esistono: offerte e consegne si aprono dai documenti,
+    // gli utenti sono solo per gli amministratori.
+    for (const missing of ['Offerte', 'Consegne', 'Utenti', 'Amministrazione']) {
       expect(screen.queryByRole('link', { name: missing })).not.toBeInTheDocument();
+      expect(screen.queryByText(missing)).not.toBeInTheDocument();
     }
+  });
+
+  it('il gruppo Amministrazione con Utenti compare solo agli amministratori', () => {
+    const buyerView = renderShell();
+    expect(screen.queryByRole('link', { name: 'Utenti' })).not.toBeInTheDocument();
+    buyerView.unmount();
+
+    const adminAuth = authValue({
+      user: {
+        id: 'u1',
+        email: 'admin@demo.supplierops.example',
+        fullName: 'Amministratore',
+        active: true,
+        roles: ['ADMIN'],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    });
+    renderShell(adminAuth);
+
+    const nav = screen.getByRole('navigation', { name: 'Navigazione principale' });
+    expect(within(nav).getByText('Amministrazione')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Utenti' })).toHaveAttribute('href', '/users');
+  });
+
+  it('la riga utente apre «Account e impostazioni» e non c’è più il collegamento «Cambia password»', () => {
+    renderShell();
+    const sidebar = screen.getByRole('complementary');
+    const account = within(sidebar).getByRole('link', {
+      name: 'Account e impostazioni — Mario Rossi',
+    });
+    expect(account).toHaveAttribute('href', '/settings');
+    expect(account).toHaveAttribute('title', 'Account e impostazioni');
+    expect(screen.queryByRole('link', { name: 'Cambia password' })).not.toBeInTheDocument();
   });
 
   it('richieste di offerta e ordini sono nel gruppo Approvvigionamento, con la voce attiva', () => {

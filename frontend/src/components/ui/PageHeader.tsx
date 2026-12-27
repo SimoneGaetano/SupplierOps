@@ -8,7 +8,7 @@ interface PageHeaderProps {
   description?: string;
   /** Badge o totale accanto al titolo. */
   badge?: ReactNode;
-  /** Pulsanti o link a destra (per esempio «Nuovo fornitore» quando arriverà la scrittura). */
+  /** Pulsanti o link a destra del titolo (per esempio «Nuovo fornitore»). */
   actions?: ReactNode;
 }
 

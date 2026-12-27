@@ -204,12 +204,12 @@ export function RfqDetailPage() {
 
       <section aria-label="Dati della richiesta" className="space-y-3">
         <h2 className="text-sm font-semibold text-text">Dati della richiesta</h2>
-        <Card className="p-5">
-          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <Card className="p-4 sm:p-5">
+          <dl className="grid gap-4 text-sm md:grid-cols-2 lg:grid-cols-3">
             <DetailItem
               label="Descrizione"
               value={formatText(rfq.description)}
-              className="sm:col-span-2 lg:col-span-3"
+              className="md:col-span-2 lg:col-span-3"
             />
             <DetailItem label="Scadenza per le offerte" value={formatBusinessDate(rfq.dueDate)} />
             <DetailItem label="Inviata il" value={formatInstant(rfq.sentAt)} />

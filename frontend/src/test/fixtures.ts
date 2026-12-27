@@ -1,4 +1,8 @@
 import type {
+  DeliveryDetailResponse,
+  DeliverySummaryResponse,
+  IncidentDetailResponse,
+  IncidentSummaryResponse,
   OfferDetailResponse,
   OfferSummaryResponse,
   OrderDetailResponse,
@@ -7,7 +11,10 @@ import type {
   ProductResponse,
   RfqDetailResponse,
   RfqResponse,
+  SupplierContactResponse,
+  SupplierDetailResponse,
   SupplierResponse,
+  UserResponse,
 } from '../api/types';
 
 /** Dati di prova coerenti con i DTO dell'API: ogni test parte da qui e cambia solo ciò che serve. */
@@ -15,6 +22,8 @@ import type {
 export const RFQ_ID = 'rfq-1';
 export const OFFER_ID = 'offer-1';
 export const ORDER_ID = 'order-1';
+export const DELIVERY_ID = 'delivery-1';
+export const INCIDENT_ID = 'incident-1';
 
 export function pageOf<T>(content: T[]): PageResponse<T> {
   return {
@@ -227,6 +236,116 @@ export function supplier(overrides: Partial<SupplierResponse> = {}): SupplierRes
     active: true,
     createdAt: '2026-11-01T09:00:00Z',
     updatedAt: '2026-11-01T09:00:00Z',
+    ...overrides,
+  };
+}
+
+export function supplierContact(
+  overrides: Partial<SupplierContactResponse> = {},
+): SupplierContactResponse {
+  return {
+    id: 'contact-1',
+    fullName: 'Giulia Bianchi',
+    email: 'giulia.bianchi@gamma.example',
+    phone: '+39 02 1234567',
+    jobTitle: 'Responsabile vendite',
+    primaryContact: true,
+    createdAt: '2026-11-01T09:00:00Z',
+    ...overrides,
+  };
+}
+
+export function supplierDetail(
+  overrides: Partial<SupplierDetailResponse> = {},
+): SupplierDetailResponse {
+  return {
+    ...supplier(overrides),
+    contacts: [supplierContact()],
+    ...overrides,
+  };
+}
+
+export function user(overrides: Partial<UserResponse> = {}): UserResponse {
+  return {
+    id: 'u2',
+    email: 'pm1@demo.supplierops.example',
+    fullName: 'Paola Manager',
+    active: true,
+    roles: ['PROCUREMENT_MANAGER'],
+    createdAt: '2026-11-01T09:00:00Z',
+    ...overrides,
+  };
+}
+
+export function deliverySummary(
+  overrides: Partial<DeliverySummaryResponse> = {},
+): DeliverySummaryResponse {
+  return {
+    id: DELIVERY_ID,
+    deliveredAt: '2026-12-05T10:00:00Z',
+    receivedBy: 'u1',
+    lineCount: 1,
+    totalQuantity: 6,
+    note: 'Consegna parziale',
+    ...overrides,
+  };
+}
+
+export function deliveryDetail(
+  overrides: Partial<DeliveryDetailResponse> = {},
+): DeliveryDetailResponse {
+  return {
+    id: DELIVERY_ID,
+    orderId: ORDER_ID,
+    orderNumber: 'PO-2026-000001',
+    deliveredAt: '2026-12-05T10:00:00Z',
+    receivedBy: 'u1',
+    note: 'Consegna parziale',
+    createdAt: '2026-12-05T10:00:00Z',
+    lines: [
+      {
+        id: 'delivery-line-1',
+        purchaseOrderLineId: 'order-line-1',
+        productId: 'product-1',
+        sku: 'DEMO-001',
+        description: 'Guanti da lavoro',
+        unitOfMeasure: 'PACK',
+        quantityDelivered: 6,
+        note: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function incidentSummary(
+  overrides: Partial<IncidentSummaryResponse> = {},
+): IncidentSummaryResponse {
+  return {
+    id: INCIDENT_ID,
+    orderId: ORDER_ID,
+    orderNumber: 'PO-2026-000001',
+    type: 'LATE_DELIVERY',
+    status: 'OPEN',
+    description: 'Ritardo nella consegna dei guanti',
+    openedAt: '2026-12-06T09:00:00Z',
+    resolvedAt: null,
+    ...overrides,
+  };
+}
+
+export function incidentDetail(
+  overrides: Partial<IncidentDetailResponse> = {},
+): IncidentDetailResponse {
+  return {
+    ...incidentSummary(overrides),
+    deliveryId: DELIVERY_ID,
+    deliveryLineId: null,
+    openedBy: 'u1',
+    resolvedBy: null,
+    resolutionNote: null,
+    createdAt: '2026-12-06T09:00:00Z',
+    updatedAt: '2026-12-06T09:00:00Z',
     ...overrides,
   };
 }

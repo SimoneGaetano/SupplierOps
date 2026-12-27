@@ -30,7 +30,7 @@ import com.supplierops.user.repository.AppUserRepository;
  * Guardia della richiesta demo dedicata all'intake: se esiste ma è annullata o scaduta, il seeder
  * si ferma con un messaggio che la nomina e chiede di azzerare il database demo.
  *
- * <p>Da {@code SENT} in poi la scadenza non si modifica (D23): non esiste un percorso applicativo
+ * <p>Da {@code SENT} in poi la scadenza non si modifica: non esiste un percorso applicativo
  * per rinnovarla. La scadenza si simula portando la data nel passato con un aggiornamento diretto
  * sul database, che è lo stato in cui la richiesta si troverebbe dopo il 31/12/2030; l'annullamento
  * passa invece da {@code RfqService.cancel}. Dopo ogni caso la richiesta viene riportata allo

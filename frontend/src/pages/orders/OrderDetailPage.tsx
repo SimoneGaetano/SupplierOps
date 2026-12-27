@@ -1,20 +1,35 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { approveOrder, cancelOrder, getOrder, rejectOrder, submitOrder } from '../../api/endpoints';
+import {
+  approveOrder,
+  cancelOrder,
+  createIncident,
+  getOrder,
+  listOrderDeliveries,
+  listOrderIncidents,
+  rejectOrder,
+  submitOrder,
+} from '../../api/endpoints';
+import type { IncidentType } from '../../api/types';
 import { usePermissions } from '../../auth/usePermissions';
-import { Button } from '../../components/ui/Button';
+import { Button, LinkButton } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { DetailItem } from '../../components/ui/DetailItem';
-import { FulfillmentStatusBadge, OrderStatusBadge } from '../../components/ui/DocumentStatusBadge';
+import {
+  FulfillmentStatusBadge,
+  IncidentStatusBadge,
+  OrderStatusBadge,
+} from '../../components/ui/DocumentStatusBadge';
 import { Field } from '../../components/ui/Field';
-import { Textarea } from '../../components/ui/Input';
+import { Select, Textarea } from '../../components/ui/Input';
 import { BackLink } from '../../components/ui/PageHeader';
 import { ProblemAlert } from '../../components/ui/ProblemAlert';
-import { DetailSkeleton } from '../../components/ui/Skeleton';
+import { DetailSkeleton, TableSkeleton } from '../../components/ui/Skeleton';
 import { formatInstant, formatMoney, formatQuantity, formatText } from '../../lib/format';
+import { INCIDENT_TYPE, INCIDENT_TYPES } from '../../lib/status';
 
 interface ConfirmState {
   title: string;
@@ -26,16 +41,19 @@ interface ConfirmState {
 
 /**
  * Dettaglio di un ordine: snapshot delle righe, totali del server, riferimenti a richiesta e
- * offerta, approvazione e annullamento.
+ * offerta, approvazione e annullamento, consegne registrate e incidenti aperti.
  *
  * «Invia in approvazione» e «Annulla ordine» sono per chi scrive (PROCUREMENT_MANAGER e BUYER);
  * «Approva» e «Rifiuta» (con motivazione obbligatoria) solo per PROCUREMENT_MANAGER. Chi ha creato
  * l'ordine non può approvarlo: l'interfaccia non conosce il creatore (i DTO non lo espongono) e non
  * prova a indovinarlo — il server risponde `409 self_approval_forbidden` e il codice si mostra.
- * L'annullamento di un ordine con consegne risponde `409 order_has_deliveries`.
+ * L'annullamento di un ordine con consegne risponde `409 order_has_deliveries`. Le consegne si
+ * registrano solo su un ordine approvato; gli incidenti si aprono da qui, collegati all'ordine e,
+ * se serve, a una consegna.
  */
 export function OrderDetailPage() {
   const { orderId = '' } = useParams();
+  const navigate = useNavigate();
   const { canWrite, isManager } = usePermissions();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<unknown>(null);
@@ -45,10 +63,27 @@ export function OrderDetailPage() {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [rejectPending, setRejectPending] = useState(false);
+  const [openingIncident, setOpeningIncident] = useState(false);
+  const [incidentType, setIncidentType] = useState<IncidentType>('LATE_DELIVERY');
+  const [incidentDescription, setIncidentDescription] = useState('');
+  const [incidentDeliveryId, setIncidentDeliveryId] = useState('');
+  const [incidentError, setIncidentError] = useState<string | null>(null);
+  const [incidentServerError, setIncidentServerError] = useState<unknown>(null);
+  const [incidentPending, setIncidentPending] = useState(false);
 
   const query = useQuery({
     queryKey: ['order', orderId],
     queryFn: () => getOrder(orderId),
+    enabled: orderId !== '',
+  });
+  const deliveriesQuery = useQuery({
+    queryKey: ['order-deliveries', orderId],
+    queryFn: () => listOrderDeliveries(orderId),
+    enabled: orderId !== '',
+  });
+  const incidentsQuery = useQuery({
+    queryKey: ['order-incidents', orderId],
+    queryFn: () => listOrderIncidents(orderId),
     enabled: orderId !== '',
   });
 
@@ -69,11 +104,15 @@ export function OrderDetailPage() {
   }
 
   const order = query.data;
+  const deliveries = deliveriesQuery.data ?? [];
+  const incidents = incidentsQuery.data ?? [];
 
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['order', order.id] }),
       queryClient.invalidateQueries({ queryKey: ['orders'] }),
+      queryClient.invalidateQueries({ queryKey: ['order-deliveries', order.id] }),
+      queryClient.invalidateQueries({ queryKey: ['order-incidents', order.id] }),
       queryClient.invalidateQueries({ queryKey: ['rfq', order.rfqId] }),
       queryClient.invalidateQueries({ queryKey: ['rfq-offers', order.rfqId] }),
       queryClient.invalidateQueries({ queryKey: ['offer-comparison', order.rfqId] }),
@@ -146,6 +185,37 @@ export function OrderDetailPage() {
     }
   };
 
+  const submitIncident = async () => {
+    const trimmed = incidentDescription.trim();
+    if (trimmed === '') {
+      setIncidentError("La descrizione dell'incidente è obbligatoria");
+      return;
+    }
+    setIncidentError(null);
+    setIncidentServerError(null);
+    setIncidentPending(true);
+    try {
+      const created = await createIncident(order.id, {
+        type: incidentType,
+        description: trimmed,
+        deliveryId: incidentDeliveryId === '' ? null : incidentDeliveryId,
+        deliveryLineId: null,
+      });
+      setOpeningIncident(false);
+      setIncidentDescription('');
+      setIncidentDeliveryId('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['order-incidents', order.id] }),
+        queryClient.invalidateQueries({ queryKey: ['incidents'] }),
+      ]);
+      navigate(`/incidents/${created.id}`);
+    } catch (error) {
+      setIncidentServerError(error);
+    } finally {
+      setIncidentPending(false);
+    }
+  };
+
   const actions: ReactNode[] = [];
   if (canWrite && order.status === 'DRAFT') {
     actions.push(
@@ -168,6 +238,24 @@ export function OrderDetailPage() {
     actions.push(
       <Button key="cancel" variant="secondary" onClick={askCancel}>
         Annulla ordine
+      </Button>,
+    );
+  }
+  if (canWrite && order.status === 'APPROVED') {
+    actions.push(
+      <LinkButton key="delivery" to={`/orders/${order.id}/deliveries/new`} variant="secondary">
+        Registra consegna
+      </LinkButton>,
+    );
+  }
+  if (canWrite) {
+    actions.push(
+      <Button
+        key="incident"
+        variant="secondary"
+        onClick={() => setOpeningIncident((open) => !open)}
+      >
+        Apri incidente
       </Button>,
     );
   }
@@ -228,6 +316,82 @@ export function OrderDetailPage() {
         </Card>
       )}
 
+      {openingIncident && (
+        <Card className="p-4">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitIncident();
+            }}
+            noValidate
+            className="space-y-3"
+          >
+            <h2 className="text-sm font-semibold text-text">Nuovo incidente</h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field htmlFor="incident-type" label="Tipo di incidente">
+                <Select
+                  id="incident-type"
+                  value={incidentType}
+                  onChange={(event) => setIncidentType(event.target.value as IncidentType)}
+                >
+                  {INCIDENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {INCIDENT_TYPE[type]}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field htmlFor="incident-delivery" label="Consegna contestata (facoltativa)">
+                <Select
+                  id="incident-delivery"
+                  value={incidentDeliveryId}
+                  onChange={(event) => setIncidentDeliveryId(event.target.value)}
+                >
+                  <option value="">Nessuna consegna</option>
+                  {deliveries.map((delivery) => (
+                    <option key={delivery.id} value={delivery.id}>
+                      {formatInstant(delivery.deliveredAt)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <Field
+              htmlFor="incident-description"
+              label="Descrizione"
+              error={incidentError ?? undefined}
+            >
+              <Textarea
+                id="incident-description"
+                value={incidentDescription}
+                onChange={(event) => setIncidentDescription(event.target.value)}
+                aria-invalid={incidentError ? true : undefined}
+                aria-describedby={incidentError ? 'incident-description-error' : undefined}
+              />
+            </Field>
+            {incidentServerError !== null && (
+              <ProblemAlert error={incidentServerError} title="Impossibile aprire l'incidente" />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" variant="primary" disabled={incidentPending}>
+                {incidentPending ? 'Apertura in corso…' : 'Conferma apertura'}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setOpeningIncident(false);
+                  setIncidentError(null);
+                  setIncidentServerError(null);
+                }}
+                disabled={incidentPending}
+              >
+                Annulla
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {actionError !== null && (
         <ProblemAlert
           error={actionError}
@@ -241,7 +405,7 @@ export function OrderDetailPage() {
 
       <section aria-label="Dati dell'ordine" className="space-y-3">
         <h2 className="text-sm font-semibold text-text">Dati dell&apos;ordine</h2>
-        <Card className="p-5">
+        <Card className="p-4 sm:p-5">
           <p className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <Link
               to={`/rfqs/${order.rfqId}`}
@@ -262,7 +426,7 @@ export function OrderDetailPage() {
               {order.supplierName}
             </Link>
           </p>
-          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <dl className="grid gap-4 text-sm md:grid-cols-2 lg:grid-cols-3">
             <DetailItem label="Valuta" value={order.currency} />
             <DetailItem label="Subtotale" value={formatMoney(order.subtotal, order.currency)} />
             <DetailItem label="Totale" value={formatMoney(order.totalAmount, order.currency)} />
@@ -338,6 +502,144 @@ export function OrderDetailPage() {
             </table>
           </div>
         </Card>
+      </section>
+
+      <section aria-label="Consegne dell'ordine" className="space-y-3">
+        <h2 className="text-sm font-semibold text-text">Consegne</h2>
+        {deliveriesQuery.isError && (
+          <ProblemAlert
+            error={deliveriesQuery.error}
+            title="Impossibile caricare le consegne"
+            onRetry={() => void deliveriesQuery.refetch()}
+          />
+        )}
+        {deliveriesQuery.isLoading && <TableSkeleton rows={2} />}
+        {deliveriesQuery.data &&
+          (deliveries.length === 0 ? (
+            <p className="text-sm text-text-muted">
+              Nessuna consegna registrata: si registrano solo su un ordine approvato.
+            </p>
+          ) : (
+            <Card className="overflow-hidden">
+              <div className="relative overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <caption className="sr-only">Consegne registrate sull&apos;ordine</caption>
+                  <thead className="bg-surface-muted text-left text-xs tracking-wide text-text-muted uppercase">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Registrata il
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Righe
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Quantità totale
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Nota
+                      </th>
+                      <th scope="col" className="px-4 py-3">
+                        <span className="sr-only">Azioni</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {deliveries.map((delivery) => (
+                      <tr key={delivery.id} className="border-t border-border">
+                        <td className="px-4 py-3 text-text">
+                          {formatInstant(delivery.deliveredAt)}
+                        </td>
+                        <td className="px-4 py-3 text-text-muted tabular-nums">
+                          {delivery.lineCount}
+                        </td>
+                        <td className="px-4 py-3 text-text tabular-nums">
+                          {formatQuantity(delivery.totalQuantity)}
+                        </td>
+                        <td className="px-4 py-3 text-text-muted">{formatText(delivery.note)}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            to={`/deliveries/${delivery.id}`}
+                            className="text-sm font-medium text-primary-ink hover:underline"
+                          >
+                            Dettaglio
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ))}
+      </section>
+
+      <section aria-label="Incidenti dell'ordine" className="space-y-3">
+        <h2 className="text-sm font-semibold text-text">Incidenti</h2>
+        {incidentsQuery.isError && (
+          <ProblemAlert
+            error={incidentsQuery.error}
+            title="Impossibile caricare gli incidenti"
+            onRetry={() => void incidentsQuery.refetch()}
+          />
+        )}
+        {incidentsQuery.isLoading && <TableSkeleton rows={2} />}
+        {incidentsQuery.data &&
+          (incidents.length === 0 ? (
+            <p className="text-sm text-text-muted">Nessun incidente su questo ordine.</p>
+          ) : (
+            <Card className="overflow-hidden">
+              <div className="relative overflow-x-auto">
+                <table className="min-w-full text-sm">
+                  <caption className="sr-only">Incidenti dell&apos;ordine</caption>
+                  <thead className="bg-surface-muted text-left text-xs tracking-wide text-text-muted uppercase">
+                    <tr>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Descrizione
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Tipo
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Stato
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-medium">
+                        Aperto il
+                      </th>
+                      <th scope="col" className="px-4 py-3">
+                        <span className="sr-only">Azioni</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {incidents.map((incident) => (
+                      <tr key={incident.id} className="border-t border-border">
+                        <td className="max-w-md px-4 py-3 font-medium text-text">
+                          {incident.description}
+                        </td>
+                        <td className="px-4 py-3 text-text-muted">
+                          {INCIDENT_TYPE[incident.type]}
+                        </td>
+                        <td className="px-4 py-3">
+                          <IncidentStatusBadge status={incident.status} />
+                        </td>
+                        <td className="px-4 py-3 text-text-muted">
+                          {formatInstant(incident.openedAt)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            to={`/incidents/${incident.id}`}
+                            className="text-sm font-medium text-primary-ink hover:underline"
+                          >
+                            Dettaglio
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ))}
       </section>
 
       <ConfirmDialog

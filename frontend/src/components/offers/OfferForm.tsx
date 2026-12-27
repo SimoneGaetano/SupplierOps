@@ -132,7 +132,7 @@ export function OfferForm({
     <form className="space-y-6" onSubmit={(event) => void submit(event)} noValidate>
       <section aria-label="Dati dell'offerta" className="space-y-4">
         {supplierOptions && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 md:grid-cols-2">
             <Field htmlFor="offer-supplier" label="Fornitore" error={errors.supplierId?.message}>
               <Select
                 id="offer-supplier"
@@ -157,7 +157,7 @@ export function OfferForm({
             </Field>
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2">
           <Field
             htmlFor="offer-valid-until"
             label="Validità dell'offerta"
@@ -209,7 +209,7 @@ export function OfferForm({
                     {rfqLine.note ? ` — ${rfqLine.note}` : ''}
                   </p>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 md:grid-cols-3">
                   <Field
                     htmlFor={priceId}
                     label="Prezzo unitario"
