@@ -105,7 +105,11 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
                 Arguments.of("POST", "/api/v1/incidents/" + ID + "/reject", "{}"),
                 Arguments.of("GET", "/api/v1/reports/suppliers", null),
                 Arguments.of("GET", "/api/v1/reports/suppliers/" + ID, null),
-                Arguments.of("GET", "/api/v1/search?q=ronchi", null));
+                Arguments.of("GET", "/api/v1/search?q=ronchi", null),
+                // Endpoint di intake: la chiave API non c'è, quindi il filtro risponde 401.
+                Arguments.of("POST", "/api/v1/intake/offers", "{}"),
+                Arguments.of("GET", "/api/v1/intake/bridge", null),
+                Arguments.of("POST", "/api/v1/intake/bridge/offers", "{}"));
     }
 
     @ParameterizedTest(name = "{0} {1} senza token")
@@ -128,7 +132,10 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
                 Arguments.of("POST", "/api/v1/orders", "{}", UserRole.VIEWER),
                 Arguments.of("POST", "/api/v1/orders/" + ID + "/approve", null, UserRole.BUYER),
                 Arguments.of("POST", "/api/v1/orders/" + ID + "/deliveries", "{}", UserRole.VIEWER),
-                Arguments.of("POST", "/api/v1/incidents/" + ID + "/resolve", "{}", UserRole.VIEWER));
+                Arguments.of("POST", "/api/v1/incidents/" + ID + "/resolve", "{}", UserRole.VIEWER),
+                // Il ponte di intake si usa con i ruoli che creano offerte: VIEWER e ADMIN no.
+                Arguments.of("POST", "/api/v1/intake/bridge/offers", "{}", UserRole.VIEWER),
+                Arguments.of("POST", "/api/v1/intake/bridge/offers", "{}", UserRole.ADMIN));
     }
 
     @ParameterizedTest(name = "{0} {1} come {3}")
@@ -139,6 +146,31 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
         assertThat(response.status()).as("%s %s: %s", method, path, response.body()).isEqualTo(403);
         assertThat(response.isProblemJson()).isTrue();
         assertThat(response.code()).isEqualTo("access_denied");
+    }
+
+    @Test
+    void theIntakeBridgeStatusIsReadableByEveryRoleAndDisabledByDefault() {
+        for (UserRole role : UserRole.values()) {
+            ApiResponse response = get("/api/v1/intake/bridge", tokens.get(role));
+
+            assertThat(response.status()).as("GET /api/v1/intake/bridge come %s", role).isEqualTo(200);
+            assertThat(response.json().get("enabled").asBoolean()).isFalse();
+            assertThat(response.body()).doesNotContain("http");
+        }
+    }
+
+    @Test
+    void theIntakeBridgeRefusesUploadsWhenNoWebhookIsConfigured() {
+        byte[] pdf = "%PDF-1.4\n% documento di prova\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+        for (UserRole role : new UserRole[] {UserRole.BUYER, UserRole.PROCUREMENT_MANAGER}) {
+            ApiResponse response = uploadFile("/api/v1/intake/bridge/offers", "file", "documento.pdf",
+                    pdf, tokens.get(role));
+
+            assertThat(response.status()).as("upload come %s: %s", role, response.body()).isEqualTo(503);
+            assertThat(response.isProblemJson()).isTrue();
+            assertThat(response.code()).isEqualTo("intake_bridge_not_configured");
+        }
     }
 
     @Test

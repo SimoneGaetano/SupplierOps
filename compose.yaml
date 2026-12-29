@@ -73,6 +73,10 @@ services:
       # Chiave dell'endpoint di intake: vuota di default (endpoint spento, 503); per
       # provare il workflow n8n in locale impostarla in .env con lo stesso valore del container n8n.
       SUPPLIEROPS_INTAKE_API_KEY: ${SUPPLIEROPS_INTAKE_API_KEY:-}
+      # Ponte «Intake da PDF»: URL del webhook n8n, vuoto di default (ponte spento e
+      # sezione oscurata). In locale con n8n sulla rete dell'host:
+      # http://host.docker.internal:5680/webhook/intake-offerta-webhook
+      SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL: ${SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL:-}
       DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
       DB_POOL_MIN_IDLE: ${DB_POOL_MIN_IDLE:-1}
       # In locale non c'è un proxy: l'IP del socket è affidabile.

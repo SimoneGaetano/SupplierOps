@@ -16,6 +16,11 @@ describe('searchAppDestinations', () => {
     );
     // L'etichetta «Sé» non esiste: qui conta solo che gli accenti non impediscano il confronto.
     expect(searchAppDestinations('sessìoni', { isAdmin: false })[0].label).toBe('Sessioni attive');
+    // La sezione locale dell'intake si trova anche cercando «pdf» o «caricare».
+    expect(searchAppDestinations('intake', { isAdmin: false })[0].to).toBe('/intake');
+    expect(searchAppDestinations('caricare pdf', { isAdmin: false })[0].label).toBe(
+      'Intake da PDF',
+    );
   });
 
   it('basta un carattere: il vuoto e i soli spazi non propongono nulla', () => {

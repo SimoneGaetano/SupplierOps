@@ -605,6 +605,572 @@
         1780,
         40
       ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "intake-offerta-webhook",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000032",
+      "webhookId": "5b0c0f00-0000-4000-8000-000000000032",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1160,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "documento",
+        "destinationKey": "pdfBase64",
+        "options": {
+          "keepSource": "both"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000033",
+      "name": "Webhook: file in base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -940,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Ramo Webhook (ponte dalla sezione locale di SupplierOps): stesso controllo del form\n// pubblico (file non vuoto, al massimo 1 MB, firma %PDF-) e impronta SHA-256, ma l'origine\n// resta 'webhook': l'esito torna JSON al backend, non una pagina HTML.\n// Nessuna allowlist: ogni PDF valido arriva al modello; il base64 viaggia nel json fino\n// al nodo che lo converte in binario per estrarne il testo.\nconst crypto = require('crypto');\nconst raw = ($json.pdfBase64 || '').toString();\nif (raw.length === 0) {\n  return { json: { valid: false, origin: 'webhook', rejectionMessage: 'Il file non è arrivato al servizio: riprova a caricare il documento.' } };\n}\nconst bytes = Buffer.from(raw, 'base64');\nconst maxBytes = 1024 * 1024;\nif (bytes.length === 0) {\n  return { json: { valid: false, origin: 'webhook', rejectionMessage: 'Il file caricato è vuoto.' } };\n}\nif (bytes.length > maxBytes) {\n  return { json: { valid: false, origin: 'webhook', rejectionMessage: 'Il file supera il limite di 1 MB.' } };\n}\nif (bytes.subarray(0, 5).toString('latin1') !== '%PDF-') {\n  return { json: { valid: false, origin: 'webhook', rejectionMessage: 'Il file caricato non è un PDF.' } };\n}\nconst meta = $json.documento || {};\nconst fileName = ($json.fileName || $json.filename || (meta && meta.filename) || 'documento.pdf').toString();\nreturn {\n  json: {\n    valid: true,\n    origin: 'webhook',\n    documentHash: crypto.createHash('sha256').update(bytes).digest('hex'),\n    fileName,\n    fileSize: bytes.length,\n    pdfBase64: raw,\n  },\n};\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000034",
+      "name": "Webhook: documento e impronta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -740,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000035-cond",
+              "leftValue": "={{ $json.valid ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000035",
+      "name": "Webhook: documento valido?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -540,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Rifiuto prima dell'endpoint per il ramo Webhook (file non valido o PDF senza testo):\n// stessa forma dell'esito dell'intake, con un codice stabile che il backend traduce in un\n// 422 leggibile.\nconst previous = $json || {};\nconst message = previous.rejectionMessage || 'Il documento non è stato accettato.';\nreturn {\n  json: {\n    outcome: 'REJECTED',\n    status: 0,\n    origin: 'webhook',\n    fileName: previous.fileName || null,\n    documentHash: previous.documentHash || null,\n    offerId: null,\n    offerStatus: null,\n    source: null,\n    rfqNumber: null,\n    supplierVatNumber: null,\n    lineCount: null,\n    problemCode: 'document_not_accepted',\n    problemDetail: message,\n    problems: [{ field: 'document', message }],\n    modelIssues: [],\n  },\n};\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000040",
+      "name": "Webhook: documento non accettato",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        940
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Ultimo nodo del ramo Webhook: con responseMode 'lastNode' e' il suo output a diventare il\n// corpo della risposta HTTP. Tiene solo i campi del contratto del ponte, tutti in JSON.\nconst e = $json || {};\nreturn {\n  json: {\n    outcome: e.outcome || 'REJECTED',\n    status: e.status || 0,\n    origin: 'webhook',\n    offerId: e.offerId || null,\n    offerStatus: e.offerStatus || null,\n    source: e.source || null,\n    rfqNumber: e.rfqNumber || null,\n    supplierVatNumber: e.supplierVatNumber || null,\n    lineCount: e.lineCount !== undefined ? e.lineCount : null,\n    problemCode: e.problemCode || null,\n    problemDetail: e.problemDetail || null,\n    problems: Array.isArray(e.problems) ? e.problems : [],\n    modelIssues: Array.isArray(e.modelIssues) ? e.modelIssues : [],\n  },\n};\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000041",
+      "name": "Webhook: prepara risposta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000042-cond",
+              "leftValue": "={{ $json.origin === 'webhook' ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000042",
+      "name": "Esito dal webhook?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "jsonToBinary",
+        "convertAllData": false,
+        "sourceKey": "pdfBase64",
+        "destinationKey": "data",
+        "options": {
+          "dataIsBase64": true,
+          "fileName": "documento.pdf",
+          "mimeType": "application/pdf"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000044",
+      "name": "Webhook: PDF da base64",
+      "type": "n8n-nodes-base.moveBinaryData",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {
+          "joinPages": true,
+          "keepSource": "both"
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000045",
+      "name": "Webhook: estrai testo dal PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "onError": "continueErrorOutput",
+      "position": [
+        880,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000059-cond",
+              "leftValue": "={{ ($json.text || '').trim() ? 'si' : 'no' }}",
+              "rightValue": "si",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000059",
+      "name": "Webhook: testo estraibile?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        1340
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Un PDF senza testo (scansione, immagine o file illeggibile) non può passare dal modello:\n// rifiuto leggibile con la stessa forma dei rifiuti del ponte, senza chiamare il modello\n// né SupplierOps.\nconst doc = $('Webhook: documento e impronta').first().json;\nreturn {\n  json: {\n    origin: 'webhook',\n    documentHash: doc.documentHash,\n    fileName: doc.fileName,\n    rejectionMessage: 'Il PDF non contiene testo estraibile: serve un documento con testo selezionabile.',\n  },\n};\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000060",
+      "name": "Webhook: testo non estraibile",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        1460
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Il testo estratto dal PDF e' l'unico contenuto che vede il modello; l'impronta e il\n// nome del file vengono dal controllo del documento, cosi' l'esito resta tracciabile.\nconst doc = $('Webhook: documento e impronta').first().json;\nconst documentText = ($json.text || '').toString().trim();\nif (documentText.length === 0) {\n  throw new Error('Il PDF non contiene testo estraibile: nessun dato da interpretare');\n}\nreturn {\n  json: {\n    documentText,\n    documentHash: doc.documentHash,\n    fileName: doc.fileName || 'documento.pdf',\n    origin: 'webhook',\n  },\n};\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000046",
+      "name": "Webhook: documento e testo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_DIR + '/prompts/extraction.md' }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000047",
+      "name": "Webhook: leggi prompt",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "promptText",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000048",
+      "name": "Webhook: prompt come testo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $env.SUPPLIEROPS_INTAKE_DIR + '/schema/extraction-result.schema.json' }}",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000049",
+      "name": "Webhook: leggi schema",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "schemaText",
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000050",
+      "name": "Webhook: schema come testo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 3
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000051",
+      "name": "Webhook: raccogli prompt, schema e documento",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1280,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Stesso contratto del ramo manuale (prompt canonico + schema + testo del PDF) con in piu'\n// una coda di regole rigide: un modello locale piccolo sbaglia formato e inventa dati, qui\n// gli si chiede di dichiarare i dubbi in issues[] invece di riempire i campi a caso.\n// Il ramo non ha allowlist: senza EXTRACTION_MODEL non c'e' un percorso di riserva.\nconst items = $input.all().map((item) => item.json);\nconst documento = items.find((json) => json.documentText !== undefined) || {};\nconst prompt = items.find((json) => json.promptText !== undefined) || {};\nconst schema = items.find((json) => json.schemaText !== undefined) || {};\nif (!documento.documentText) throw new Error('Testo del documento mancante');\nif (!prompt.promptText) throw new Error('Prompt canonico non letto: controllare SUPPLIEROPS_INTAKE_DIR');\nif (!schema.schemaText) throw new Error('Schema JSON non letto: controllare SUPPLIEROPS_INTAKE_DIR');\nconst contenutoUtente = [\n  prompt.promptText,\n  '---',\n  'Schema JSON della risposta (vincolante):',\n  schema.schemaText,\n  '---',\n  'REGOLE DI FORMATO (obbligatorie):',\n  '- Rispondi SOLO con un oggetto JSON conforme allo schema, senza testo prima o dopo e senza blocchi di codice markdown.',\n  \"- Non inventare valori: se un dato non e' leggibile con certezza mettilo a null e aggiungi una voce in issues[] con field, kind (MISSING, AMBIGUOUS o UNSUPPORTED) e detail.\",\n  \"- Se il documento non e' un'offerta (per esempio una fattura, un DDT o un ordine), non compilare i campi: mettili a null, lascia lines vuoto e dichiara in issues[] il motivo per ciascun campo mancante.\",\n  '- I prezzi sono stringhe decimali con il punto (es. \"8.20\"), le date sono YYYY-MM-DD, i tempi di consegna sono interi in giorni.',\n  '- Copia SKU e dati del fornitore esattamente come compaiono nel documento.',\n  '---',\n  'DOCUMENTO DA INTERPRETARE (testo estratto dal PDF):',\n  documento.documentText,\n].join('\\n\\n');\nconst model = ($env.EXTRACTION_MODEL || '').trim();\nif (!model) {\n  throw new Error('EXTRACTION_MODEL non configurata: il ramo Webhook interpreta ogni PDF con un modello');\n}\nreturn [{\n  json: {\n    provider: ($env.EXTRACTION_PROVIDER || 'cloud').toLowerCase(),\n    model,\n    userContent: contenutoUtente,\n    documentHash: documento.documentHash,\n    fileName: documento.fileName,\n    origin: 'webhook',\n  },\n}];\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000052",
+      "name": "Webhook: prepara richiesta al modello",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000053-cond",
+              "leftValue": "={{ $json.provider }}",
+              "rightValue": "ollama",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000053",
+      "name": "Webhook: quale provider?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b0c0f00-0000-4000-8000-000000000054-cond",
+              "leftValue": "={{ $json.provider }}",
+              "rightValue": "openai",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000054",
+      "name": "Webhook: provider OpenAI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.OLLAMA_URL || 'http://localhost:11434') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, stream: false, format: 'json', options: { temperature: 0 }, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000055",
+      "name": "Webhook: modello locale (Ollama)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1880,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EXTRACTION_CLOUD_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.EXTRACTION_CLOUD_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, max_tokens: 2000, temperature: 0, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000056",
+      "name": "Webhook: modello cloud",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EXTRACTION_CLOUD_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + ($env.EXTRACTION_CLOUD_API_KEY || '') }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, max_tokens: 2000, temperature: 0, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000057",
+      "name": "Webhook: modello cloud (OpenAI compatibile)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        1180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Il confine del provider finisce qui: da questo nodo esiste solo il testo del modello.\r\n// Il ramo Webhook non si fida del modello: toglie recinzioni markdown, isola l'oggetto JSON,\r\n// ripulisce solo il formato (VAT, valuta, date, prezzi, SKU) e scarta i campi non previsti.\r\n// Se il testo non e' JSON o un tipo non torna, il campo diventa null con una voce in issues[]:\r\n// il validatore condiviso non lancia errori e il backend risponde 422 leggibile con i campi\r\n// mancanti, invece di far fallire il workflow con un 503.\r\nconst context = $('Webhook: prepara richiesta al modello').first().json;\r\nconst response = $json;\r\nlet raw = '';\r\nif (context.provider === 'ollama') {\r\n  raw = (response.message && response.message.content) || response.response || '';\r\n} else if (Array.isArray(response.content)) {\r\n  raw = response.content.filter((block) => block.type === 'text').map((block) => block.text).join('');\r\n} else if (Array.isArray(response.choices)) {\r\n  raw = (response.choices[0] && response.choices[0].message && response.choices[0].message.content) || '';\r\n}\r\nraw = raw.toString().trim();\r\nif (!raw) {\r\n  throw new Error('Il modello non ha restituito testo: ' + JSON.stringify(response).slice(0, 300));\r\n}\r\n\r\nconst issues = [];\r\nconst fallback = (detail) => ({\r\n  rfqNumber: null,\r\n  supplierVatNumber: null,\r\n  currency: null,\r\n  validUntil: null,\r\n  note: null,\r\n  lines: [],\r\n  issues: [{ field: 'body', kind: 'INVALID_FORMAT', detail }],\r\n});\r\nconst testo = (value, field) => {\r\n  if (value === null || value === undefined) return null;\r\n  if (typeof value === 'string') return value.trim() === '' ? null : value.trim();\r\n  if (typeof value === 'number' && Number.isFinite(value)) return String(value);\r\n  issues.push({ field, kind: 'INVALID_TYPE', detail: 'Atteso testo o null, ricevuto ' + typeof value });\r\n  return null;\r\n};\r\nconst intero = (value, field) => {\r\n  if (value === null || value === undefined) return null;\r\n  if (typeof value === 'number' && Number.isInteger(value)) return value;\r\n  if (typeof value === 'string' && /^\\d+$/.test(value.trim())) return Number(value.trim());\r\n  issues.push({ field, kind: 'INVALID_TYPE', detail: 'Atteso intero o null, ricevuto ' + JSON.stringify(value) });\r\n  return null;\r\n};\r\nconst prezzo = (value, field) => {\r\n  let text = testo(value, field);\r\n  if (!text) return null;\r\n  text = text.replace(/\\s+/g, '').replace(/€/g, '').replace(/EUR/gi, '');\r\n  if (/^\\d{1,3}(\\.\\d{3})+,\\d+$/.test(text)) {\r\n    text = text.replace(/\\./g, '').replace(',', '.');\r\n  } else if (/^\\d+,\\d+$/.test(text)) {\r\n    text = text.replace(',', '.');\r\n  }\r\n  return text === '' ? null : text;\r\n};\r\nconst valuta = (value) => {\r\n  const text = testo(value, 'currency');\r\n  if (!text) return null;\r\n  if (/€|euro/i.test(text)) return 'EUR';\r\n  const letters = text.replace(/[^A-Za-z]/g, '').toUpperCase();\r\n  return letters === '' ? null : letters;\r\n};\r\nconst data = (value) => {\r\n  const text = testo(value, 'validUntil');\r\n  if (!text) return null;\r\n  const dmY = text.match(/^(\\d{1,2})[\\/\\-.](\\d{1,2})[\\/\\-.](\\d{4})$/);\r\n  if (dmY) return dmY[3] + '-' + dmY[2].padStart(2, '0') + '-' + dmY[1].padStart(2, '0');\r\n  return text;\r\n};\r\n\r\nlet parsed = null;\r\nlet cleaned = raw;\r\nconst fence = cleaned.match(/```(?:json)?\\s*([\\s\\S]*?)```/i);\r\nif (fence) cleaned = fence[1].trim();\r\nconst start = cleaned.indexOf('{');\r\nconst end = cleaned.lastIndexOf('}');\r\nif (start !== -1 && end > start) cleaned = cleaned.slice(start, end + 1);\r\ntry {\r\n  parsed = JSON.parse(cleaned);\r\n} catch (error) {\r\n  parsed = null;\r\n}\r\nif (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {\r\n  return {\r\n    json: {\r\n      rawModelOutput: JSON.stringify(fallback(\"La risposta del modello non e' un oggetto JSON valido.\")),\r\n      documentHash: context.documentHash,\r\n      fileName: context.fileName,\r\n      origin: 'webhook',\r\n    },\r\n  };\r\n}\r\n\r\nconst lines = [];\r\nif (Array.isArray(parsed.lines)) {\r\n  parsed.lines.forEach((line, index) => {\r\n    if (!line || typeof line !== 'object' || Array.isArray(line)) {\r\n      issues.push({ field: 'lines[' + index + ']', kind: 'INVALID_TYPE', detail: 'Riga non interpretabile' });\r\n      return;\r\n    }\r\n    const sku = testo(line.sku, 'lines[' + index + '].sku');\r\n    lines.push({\r\n      sku: sku ? sku.toUpperCase() : null,\r\n      unitPrice: prezzo(line.unitPrice, 'lines[' + index + '].unitPrice'),\r\n      leadTimeDays: intero(line.leadTimeDays, 'lines[' + index + '].leadTimeDays'),\r\n      note: testo(line.note, 'lines[' + index + '].note'),\r\n    });\r\n  });\r\n} else if (parsed.lines !== null && parsed.lines !== undefined) {\r\n  issues.push({ field: 'lines', kind: 'INVALID_TYPE', detail: 'Atteso un elenco di righe' });\r\n}\r\nconst modelIssues = [];\r\nif (Array.isArray(parsed.issues)) {\r\n  parsed.issues.forEach((issue) => {\r\n    if (issue && typeof issue === 'object' && typeof issue.field === 'string' && typeof issue.kind === 'string') {\r\n      modelIssues.push({\r\n        field: issue.field,\r\n        kind: issue.kind,\r\n        detail: typeof issue.detail === 'string' ? issue.detail : '',\r\n      });\r\n    }\r\n  });\r\n}\r\nlet supplierVatNumber = testo(parsed.supplierVatNumber, 'supplierVatNumber');\r\nif (supplierVatNumber) supplierVatNumber = supplierVatNumber.replace(/\\s+/g, '').toUpperCase();\r\nlet rfqNumber = testo(parsed.rfqNumber, 'rfqNumber');\r\nif (rfqNumber) rfqNumber = rfqNumber.trim().toUpperCase();\r\nconst extraction = {\r\n  rfqNumber,\r\n  supplierVatNumber,\r\n  currency: valuta(parsed.currency),\r\n  validUntil: data(parsed.validUntil),\r\n  note: testo(parsed.note, 'note'),\r\n  lines,\r\n  issues: modelIssues.concat(issues),\r\n};\r\nreturn {\r\n  json: {\r\n    rawModelOutput: JSON.stringify(extraction),\r\n    documentHash: context.documentHash,\r\n    fileName: context.fileName,\r\n    origin: 'webhook',\r\n  },\r\n};\r\n"
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000058",
+      "name": "Webhook: leggi la risposta del modello",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        1020
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-provider-openai",
+              "leftValue": "={{ $json.provider }}",
+              "rightValue": "openai",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000061",
+      "name": "Provider OpenAI?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        80,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.EXTRACTION_CLOUD_URL }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + ($env.EXTRACTION_CLOUD_API_KEY || '') }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, max_tokens: 2000, temperature: 0, messages: [{ role: 'user', content: $json.userContent }] }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "5b0c0f00-0000-4000-8000-000000000062",
+      "name": "Modello cloud (OpenAI compatibile)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        320
+      ]
     }
   ],
   "connections": {
@@ -750,7 +1316,7 @@
         ],
         [
           {
-            "node": "Modello cloud",
+            "node": "Provider OpenAI?",
             "type": "main",
             "index": 0
           }
@@ -830,16 +1396,6 @@
             "node": "File del form in base64",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "File del form in base64",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "File del form in base64",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -847,16 +1403,6 @@
     "File del form in base64": {
       "main": [
         [
-          {
-            "node": "Documento ricevuto e impronta",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Documento ricevuto e impronta",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Documento ricevuto e impronta",
             "type": "main",
@@ -872,16 +1418,6 @@
             "node": "Documento valido?",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Documento valido?",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Documento valido?",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -893,29 +1429,9 @@
             "node": "Leggi replay",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Leggi replay",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Leggi replay",
-            "type": "main",
-            "index": 0
           }
         ],
         [
-          {
-            "node": "Pagina: documento non accettato",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Pagina: documento non accettato",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Pagina: documento non accettato",
             "type": "main",
@@ -931,16 +1447,6 @@
             "node": "Replay come testo",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Replay come testo",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Replay come testo",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -948,16 +1454,6 @@
     "Replay come testo": {
       "main": [
         [
-          {
-            "node": "Riconosci documento",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Riconosci documento",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Riconosci documento",
             "type": "main",
@@ -973,16 +1469,6 @@
             "node": "Documento riconosciuto?",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Documento riconosciuto?",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Documento riconosciuto?",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -994,29 +1480,9 @@
             "node": "Valida lo schema dell'estrazione",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Valida lo schema dell'estrazione",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Valida lo schema dell'estrazione",
-            "type": "main",
-            "index": 0
           }
         ],
         [
-          {
-            "node": "Pagina: documento non accettato",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Pagina: documento non accettato",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Pagina: documento non accettato",
             "type": "main",
@@ -1032,16 +1498,6 @@
             "node": "Fine del form",
             "type": "main",
             "index": 0
-          },
-          {
-            "node": "Fine del form",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Fine del form",
-            "type": "main",
-            "index": 0
           }
         ]
       ]
@@ -1049,16 +1505,6 @@
     "Esito dell'intake": {
       "main": [
         [
-          {
-            "node": "Esito dal form?",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Esito dal form?",
-            "type": "main",
-            "index": 0
-          },
           {
             "node": "Esito dal form?",
             "type": "main",
@@ -1074,14 +1520,11 @@
             "node": "Prepara pagina finale",
             "type": "main",
             "index": 0
-          },
+          }
+        ],
+        [
           {
-            "node": "Prepara pagina finale",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Prepara pagina finale",
+            "node": "Esito dal webhook?",
             "type": "main",
             "index": 0
           }
@@ -1095,14 +1538,320 @@
             "node": "Fine del form",
             "type": "main",
             "index": 0
-          },
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
           {
-            "node": "Fine del form",
+            "node": "Webhook: file in base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: file in base64": {
+      "main": [
+        [
+          {
+            "node": "Webhook: documento e impronta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: documento e impronta": {
+      "main": [
+        [
+          {
+            "node": "Webhook: documento valido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: documento valido?": {
+      "main": [
+        [
+          {
+            "node": "Webhook: PDF da base64",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook: documento non accettato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esito dal webhook?": {
+      "main": [
+        [
+          {
+            "node": "Webhook: prepara risposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: PDF da base64": {
+      "main": [
+        [
+          {
+            "node": "Webhook: estrai testo dal PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: estrai testo dal PDF": {
+      "main": [
+        [
+          {
+            "node": "Webhook: testo estraibile?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook: testo non estraibile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: documento e testo": {
+      "main": [
+        [
+          {
+            "node": "Webhook: leggi prompt",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Fine del form",
+            "node": "Webhook: leggi schema",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Webhook: raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Webhook: leggi prompt": {
+      "main": [
+        [
+          {
+            "node": "Webhook: prompt come testo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: prompt come testo": {
+      "main": [
+        [
+          {
+            "node": "Webhook: raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: leggi schema": {
+      "main": [
+        [
+          {
+            "node": "Webhook: schema come testo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: schema come testo": {
+      "main": [
+        [
+          {
+            "node": "Webhook: raccogli prompt, schema e documento",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Webhook: raccogli prompt, schema e documento": {
+      "main": [
+        [
+          {
+            "node": "Webhook: prepara richiesta al modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: prepara richiesta al modello": {
+      "main": [
+        [
+          {
+            "node": "Webhook: quale provider?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: quale provider?": {
+      "main": [
+        [
+          {
+            "node": "Webhook: modello locale (Ollama)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook: provider OpenAI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: provider OpenAI?": {
+      "main": [
+        [
+          {
+            "node": "Webhook: modello cloud (OpenAI compatibile)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook: modello cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: modello locale (Ollama)": {
+      "main": [
+        [
+          {
+            "node": "Webhook: leggi la risposta del modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: modello cloud": {
+      "main": [
+        [
+          {
+            "node": "Webhook: leggi la risposta del modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: modello cloud (OpenAI compatibile)": {
+      "main": [
+        [
+          {
+            "node": "Webhook: leggi la risposta del modello",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: leggi la risposta del modello": {
+      "main": [
+        [
+          {
+            "node": "Valida lo schema dell'estrazione",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: testo estraibile?": {
+      "main": [
+        [
+          {
+            "node": "Webhook: documento e testo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook: testo non estraibile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: testo non estraibile": {
+      "main": [
+        [
+          {
+            "node": "Webhook: documento non accettato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Provider OpenAI?": {
+      "main": [
+        [
+          {
+            "node": "Modello cloud (OpenAI compatibile)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Modello cloud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Modello cloud (OpenAI compatibile)": {
+      "main": [
+        [
+          {
+            "node": "Leggi la risposta del modello",
             "type": "main",
             "index": 0
           }

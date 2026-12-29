@@ -289,6 +289,17 @@ export function IconUsers(props: IconProps) {
   );
 }
 
+/** Intake da PDF: documento con freccia di caricamento. */
+export function IconUpload(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z" />
+      <path d="M14 3.5V8h4" />
+      <path d="M12 17v-6M9.5 13.5 12 11l2.5 2.5" />
+    </Icon>
+  );
+}
+
 /** Password: chiave. */
 export function IconKey(props: IconProps) {
   return (

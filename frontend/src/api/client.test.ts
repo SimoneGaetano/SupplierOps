@@ -72,6 +72,29 @@ describe('client API', () => {
     });
   });
 
+  it('con FormData non forza application/json: il boundary del multipart lo mette il browser', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(jsonResponse(201, { offerId: 'offer-9', status: 'DRAFT' }));
+    vi.stubGlobal('fetch', fetchMock);
+    setAccessToken('token-valido');
+    const form = new FormData();
+    form.append('file', new File(['%PDF-1.4'], 'documento.pdf', { type: 'application/pdf' }));
+
+    const result = await apiFetch<{ offerId: string }>('/api/v1/intake/bridge/offers', {
+      method: 'POST',
+      body: form,
+    });
+
+    expect(result).toEqual({ offerId: 'offer-9', status: 'DRAFT' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('/api/v1/intake/bridge/offers');
+    const headers = new Headers(init?.headers);
+    expect(headers.get('Content-Type')).toBeNull();
+    expect(headers.get('Authorization')).toBe('Bearer token-valido');
+    expect(init?.body).toBe(form);
+  });
+
   it('conserva in memoria il token rinnovato senza scrivere storage o cookie', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     vi.stubGlobal(

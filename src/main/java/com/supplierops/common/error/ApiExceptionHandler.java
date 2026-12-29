@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -95,6 +97,28 @@ public class ApiExceptionHandler {
     ProblemDetail handleUnreadableBody(HttpMessageNotReadableException exception, HttpServletRequest request) {
         return ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.MALFORMED_REQUEST,
                 "Corpo della richiesta assente o non leggibile", instance(request));
+    }
+
+    /**
+     * File multipart più grande del limite di Spring: la richiesta viene fermata mentre viene
+     * letta. Senza questo gestore l'eccezione finirebbe nel 500 generico; qui diventa un
+     * {@code ProblemDetail} con {@code 413} e un codice stabile che il client sa leggere.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ProblemDetail handleUploadTooLarge(MaxUploadSizeExceededException exception,
+                                       HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.PAYLOAD_TOO_LARGE, ApiErrorCode.PAYLOAD_TOO_LARGE,
+                "Il file caricato supera il limite consentito", instance(request));
+    }
+
+    /**
+     * Richiesta multipart assente o malformata su un endpoint che legge un file: è un errore di
+     * formato della richiesta, non un errore interno.
+     */
+    @ExceptionHandler(MultipartException.class)
+    ProblemDetail handleMultipart(MultipartException exception, HttpServletRequest request) {
+        return ApiProblems.create(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_FAILED,
+                "Richiesta multipart non valida", instance(request));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

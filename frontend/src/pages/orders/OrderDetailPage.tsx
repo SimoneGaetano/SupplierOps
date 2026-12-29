@@ -14,6 +14,8 @@ import {
 } from '../../api/endpoints';
 import type { IncidentType } from '../../api/types';
 import { usePermissions } from '../../auth/usePermissions';
+import { HorizontalBar } from '../../components/charts/HorizontalBar';
+import { OrderProgressBar } from '../../components/charts/OrderProgressBar';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -442,6 +444,9 @@ export function OrderDetailPage() {
 
       <section aria-label="Righe dell'ordine" className="space-y-3">
         <h2 className="text-sm font-semibold text-text">Righe dell&apos;ordine</h2>
+        <Card className="p-4">
+          <OrderProgressBar status={order.fulfillmentStatus} lines={order.lines} />
+        </Card>
         <Card className="overflow-hidden">
           <div className="relative overflow-x-auto">
             <table className="min-w-full text-sm">
@@ -488,6 +493,24 @@ export function OrderDetailPage() {
                     </td>
                     <td className="px-4 py-3 text-text tabular-nums">
                       {formatQuantity(line.quantityReceived)}
+                      <HorizontalBar
+                        compact
+                        className="mt-1.5 w-20"
+                        label={`${line.description}: quantità ricevuta`}
+                        ratio={
+                          line.quantityOrdered > 0
+                            ? line.quantityReceived / line.quantityOrdered
+                            : null
+                        }
+                        text={`${formatQuantity(line.quantityReceived)} / ${formatQuantity(line.quantityOrdered)}`}
+                        tone={
+                          line.quantityReceived >= line.quantityOrdered
+                            ? 'success'
+                            : line.quantityReceived > 0
+                              ? 'warning'
+                              : 'neutral'
+                        }
+                      />
                     </td>
                     <td className="px-4 py-3 text-text tabular-nums">
                       {formatMoney(line.unitPrice, order.currency)}

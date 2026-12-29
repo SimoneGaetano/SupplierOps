@@ -94,6 +94,13 @@ export const APP_DESTINATIONS: AppDestination[] = [
     keywords: 'incidenti contestazioni problemi',
   },
   {
+    id: 'intake',
+    label: 'Intake da PDF',
+    detail: "Caricamento di un documento per l'intake (prova locale con n8n)",
+    to: '/intake',
+    keywords: 'intake pdf documento caricare upload offerta n8n locale',
+  },
+  {
     id: 'users',
     label: 'Utenti',
     detail: 'Gestione di utenti e ruoli (solo amministratori)',

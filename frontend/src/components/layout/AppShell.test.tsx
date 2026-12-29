@@ -1,12 +1,45 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { uploadIntakeDocument } from '../../api/endpoints';
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext';
+import { useIntakeOperation } from '../../intake/IntakeOperationContext';
+import { IntakeOperationProvider } from '../../intake/IntakeOperationProvider';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { AppShell } from './AppShell';
+
+vi.mock('../../api/endpoints', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/endpoints')>();
+  return { ...actual, uploadIntakeDocument: vi.fn() };
+});
+
+const uploadMock = vi.mocked(uploadIntakeDocument);
+
+function IntakeDriver() {
+  const { startUpload } = useIntakeOperation();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void startUpload(new File(['%PDF-1.4'], 'offerta.pdf', { type: 'application/pdf' }))
+      }
+    >
+      Avvia intake
+    </button>
+  );
+}
+
+function IntakeSectionProbe() {
+  const { acknowledge } = useIntakeOperation();
+  useEffect(() => {
+    acknowledge();
+  }, [acknowledge]);
+  return <div>Sezione intake</div>;
+}
 
 function authValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
   return {
@@ -26,23 +59,31 @@ function authValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue 
   };
 }
 
-function renderShell(auth: AuthContextValue = authValue(), initialPath = '/suppliers') {
+function renderShell(
+  auth: AuthContextValue = authValue(),
+  initialPath = '/suppliers',
+  withIntakeDriver = false,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
         <AuthContext.Provider value={auth}>
-          <MemoryRouter initialEntries={[initialPath]}>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route path="/suppliers" element={<div>Elenco fornitori</div>} />
-                <Route path="/rfqs" element={<div>Elenco richieste</div>} />
-                <Route path="/orders" element={<div>Elenco ordini</div>} />
-                <Route path="/" element={<div>Contenuto panoramica</div>} />
-              </Route>
-              <Route path="/login" element={<div>Schermata di accesso</div>} />
-            </Routes>
-          </MemoryRouter>
+          <IntakeOperationProvider>
+            {withIntakeDriver && <IntakeDriver />}
+            <MemoryRouter initialEntries={[initialPath]}>
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route path="/suppliers" element={<div>Elenco fornitori</div>} />
+                  <Route path="/rfqs" element={<div>Elenco richieste</div>} />
+                  <Route path="/orders" element={<div>Elenco ordini</div>} />
+                  <Route path="/intake" element={<IntakeSectionProbe />} />
+                  <Route path="/" element={<div>Contenuto panoramica</div>} />
+                </Route>
+                <Route path="/login" element={<div>Schermata di accesso</div>} />
+              </Routes>
+            </MemoryRouter>
+          </IntakeOperationProvider>
         </AuthContext.Provider>
       </QueryClientProvider>
     </ThemeProvider>,
@@ -51,6 +92,7 @@ function renderShell(auth: AuthContextValue = authValue(), initialPath = '/suppl
 
 describe('AppShell', () => {
   afterEach(() => {
+    uploadMock.mockReset();
     window.localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
@@ -68,6 +110,7 @@ describe('AppShell', () => {
       'Richieste di offerta',
       'Ordini',
       'Incidenti',
+      'Intake da PDF',
     ]);
     expect(within(nav).getByText('Generale')).toBeInTheDocument();
     expect(within(nav).getByText('Approvvigionamento')).toBeInTheDocument();
@@ -196,6 +239,64 @@ describe('AppShell', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Ricerca globale' })).not.toBeInTheDocument();
+  });
+
+  it('la voce Intake da PDF in barra laterale segnala elaborazione, riuscita e fallita', async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    uploadMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              offerId: 'offer-1',
+              status: 'DRAFT',
+              source: 'INTAKE',
+              rfqNumber: 'RFQ-2026-000002',
+              supplierVatNumber: 'IT11111111111',
+              lineCount: 4,
+            });
+        }),
+    );
+    renderShell(authValue(), '/suppliers', true);
+    expect(screen.getByRole('link', { name: 'Intake da PDF' })).not.toHaveClass('intake-running');
+
+    await user.click(screen.getByRole('button', { name: 'Avvia intake' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /Intake da PDF/ })).toHaveClass('intake-running'),
+    );
+    expect(screen.getByRole('link', { name: /Intake da PDF/ })).toHaveAttribute(
+      'aria-busy',
+      'true',
+    );
+    expect(screen.getByText(', elaborazione in corso')).toBeInTheDocument();
+
+    await act(async () => {
+      finish();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /Intake da PDF/ })).toHaveClass('intake-done'),
+    );
+    expect(screen.getByRole('link', { name: /Intake da PDF/ })).not.toHaveAttribute('aria-busy');
+    expect(screen.getByText(', ultimo invio riuscito')).toBeInTheDocument();
+
+    // Entrando nella sezione intake il pallino dell'esito si spegne (l'esito resta in pagina).
+    await user.click(screen.getByRole('link', { name: /Intake da PDF/ }));
+    expect(screen.getByText('Sezione intake')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Intake da PDF' })).not.toHaveClass('intake-done'),
+    );
+    expect(screen.queryByText(', ultimo invio riuscito')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Fornitori' }));
+
+    uploadMock.mockRejectedValueOnce(new Error('servizio non disponibile'));
+    await user.click(screen.getByRole('button', { name: 'Avvia intake' }));
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /Intake da PDF/ })).toHaveClass('intake-error'),
+    );
+    expect(screen.getByText(', ultimo invio non riuscito')).toBeInTheDocument();
   });
 
   it('la barra laterale si comprime e ricorda la scelta', async () => {

@@ -140,6 +140,8 @@ interface ApiRequestOptions {
   method?: string;
   body?: unknown;
   retryOnUnauthorized?: boolean;
+  /** Segnale per annullare la richiesta dal browser (per esempio «Annulla attesa» in `/intake`). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -150,19 +152,26 @@ interface ApiRequestOptions {
  * non riuscite diventano {@link ApiError} con il contenuto del `ProblemDetail`.
  */
 export async function apiFetch<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, retryOnUnauthorized = true } = options;
+  const { method = 'GET', body, retryOnUnauthorized = true, signal } = options;
   const headers = new Headers();
   const token = getAccessToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  if (body !== undefined) {
+  // Un `FormData` (il caricamento del PDF nel ponte di intake) non è JSON: il Content-Type lo
+  // imposta il browser con il boundary del multipart. Forzare `application/json` romperebbe il
+  // corpo; gli altri corpi restano JSON come sempre.
+  const isFormData = body instanceof FormData;
+  if (body !== undefined && !isFormData) {
     headers.set('Content-Type', 'application/json');
   }
+  const requestBody: BodyInit | undefined =
+    body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body);
   const response = await fetch(path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: requestBody,
+    signal,
   });
 
   if (response.status === 401 && retryOnUnauthorized) {

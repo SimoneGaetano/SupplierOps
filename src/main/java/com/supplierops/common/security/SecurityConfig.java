@@ -229,8 +229,18 @@ public class SecurityConfig {
                         // dell'endpoint, che risponde 401/403/429 prima di arrivare qui. Per la
                         // catena di sicurezza la rotta è quindi pubblica: se lo dicesse in altro
                         // modo, la pipeline dovrebbe autenticarsi come una persona, che è
-                        // esattamente ciò che non deve accadere.
-                        .requestMatchers("/api/v1/intake/**").permitAll()
+                        // esattamente ciò che non deve accadere. La regola vale per il solo
+                        // POST /api/v1/intake/offers: qualunque altra rotta sotto /api/v1/intake
+                        // segue le regole normali (il ponte qui sotto).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/intake/offers").permitAll()
+                        // Ponte della sezione locale «Intake da PDF»: la chiama l'interfaccia web
+                        // con il token dell'utente in memoria. Lo stato lo legge qualunque utente
+                        // autenticato (serve a decidere se mostrare la sezione attiva o oscurata);
+                        // l'invio del documento spetta a chi può creare offerte, mentre VIEWER e
+                        // ADMIN restano in sola lettura.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/intake/bridge").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/intake/bridge/offers")
+                        .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")
                         // L'area personale (profilo, cambio password, preferenze, sessioni) è
                         // self-service: va dichiarata prima della regola ADMIN su /api/v1/users/**,
                         // altrimenti un BUYER non potrebbe usarla.

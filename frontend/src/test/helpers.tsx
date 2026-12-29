@@ -7,6 +7,7 @@ import { vi } from 'vitest';
 import { ApiError } from '../api/client';
 import type { ApiFieldError, UserResponse } from '../api/types';
 import { AuthContext, type AuthContextValue } from '../auth/AuthContext';
+import { IntakeOperationProvider } from '../intake/IntakeOperationProvider';
 
 /** Utente di prova con i ruoli indicati (predefinito: BUYER). */
 export function userWithRoles(roles: string[]): UserResponse {
@@ -66,14 +67,16 @@ export function renderScreen(element: ReactElement, options: RenderScreenOptions
   return render(
     <QueryClientProvider client={client}>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter initialEntries={[route]}>
-          <Routes>
-            <Route path={path} element={element} />
-            {extraRoutes.map((extra) => (
-              <Route key={extra.path} path={extra.path} element={extra.element} />
-            ))}
-          </Routes>
-        </MemoryRouter>
+        <IntakeOperationProvider>
+          <MemoryRouter initialEntries={[route]}>
+            <Routes>
+              <Route path={path} element={element} />
+              {extraRoutes.map((extra) => (
+                <Route key={extra.path} path={extra.path} element={extra.element} />
+              ))}
+            </Routes>
+          </MemoryRouter>
+        </IntakeOperationProvider>
       </AuthContext.Provider>
     </QueryClientProvider>,
   );

@@ -512,6 +512,21 @@ export interface SessionResponse {
   current: boolean;
 }
 
+/** Stato del ponte verso n8n: solo se è acceso o spento, nessun indirizzo interno. */
+export interface IntakeBridgeStatusResponse {
+  enabled: boolean;
+}
+
+/** Esito del ponte quando il workflow ha creato (o già creato) la bozza di offerta. */
+export interface IntakeBridgeOfferResponse {
+  offerId: string;
+  status: OfferStatus;
+  source: OfferSource;
+  rfqNumber: string;
+  supplierVatNumber: string;
+  lineCount: number;
+}
+
 export interface CreateSupplierRequest {
   name: string;
   vatNumber: string;

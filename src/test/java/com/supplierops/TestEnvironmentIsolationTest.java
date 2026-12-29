@@ -26,6 +26,9 @@ class TestEnvironmentIsolationTest {
         assertThat(System.getProperty("supplierops.demo.seed")).isEqualTo("false");
         assertThat(System.getProperty("supplierops.intake.api-key"))
                 .isEqualTo("test-only-intake-key-0123456789");
+        // Il ponte verso n8n è spento di default nei test: un URL esportato nella shell non deve
+        // far partire chiamate verso un n8n vero.
+        assertThat(System.getProperty("supplierops.intake.bridge.webhook-url")).isEmpty();
         assertThat(System.getProperty("supplierops.security.jwt.secret"))
                 .isEqualTo("test-only-jwt-secret-0123456789abcdef");
         assertThat(System.getProperty("supplierops.bootstrap.admin.email")).isEmpty();

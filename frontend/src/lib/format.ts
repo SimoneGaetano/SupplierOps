@@ -46,6 +46,16 @@ export function formatNumber(value: number | null | undefined): string {
   return numberFormat.format(value);
 }
 
+const integerFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+
+/** Conteggio intero (ordini, righe, incidenti): nessun decimale; `null` → "—". */
+export function formatInteger(value: number | null | undefined): string {
+  if (isMissing(value)) {
+    return EMPTY_VALUE;
+  }
+  return integerFormat.format(value);
+}
+
 const quantityFormat = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 4 });
 
 /**

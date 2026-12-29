@@ -16,20 +16,33 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * due hanno profili di traffico diversi — un documento arriva quando arriva, mentre i tentativi di
  * login sono rapidi e ripetuti. Le classi del limite sono le stesse; cambiano solo i numeri.</p>
  *
+ * <p>Il <strong>ponte</strong> è l'altra porta dell'intake: quella della sezione locale «Intake da
+ * PDF», che inoltra un documento al webhook n8n senza esporre chiavi al browser. L'URL arriva da
+ * {@code SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL} (vuoto di default: ponte spento, {@code 503} e
+ * sezione oscurata); il timeout di lettura predefinito è di due minuti, perché n8n locale può
+ * impiegare qualche secondo ad avviarsi.</p>
+ *
  * @param apiKey chiave attesa nell'header {@code X-Intake-Key}; vuota significa endpoint spento
  * @param rateLimit limiti di frequenza dell'endpoint
+ * @param bridge parametri del ponte verso il webhook n8n (se assente: ponte spento, timeout default)
  */
 @ConfigurationProperties(prefix = "supplierops.intake")
-public record IntakeProperties(String apiKey, RateLimit rateLimit) {
+public record IntakeProperties(String apiKey, RateLimit rateLimit, Bridge bridge) {
 
     /** Limite di default quando la sezione non è configurata: trenta chiamate al minuto per IP. */
     private static final int DEFAULT_MAX_ATTEMPTS = 30;
 
     private static final Duration DEFAULT_WINDOW = Duration.ofMinutes(1);
 
+    /** Attesa di default della risposta di n8n: due minuti. */
+    static final Duration DEFAULT_BRIDGE_TIMEOUT = Duration.ofSeconds(120);
+
     public IntakeProperties {
         if (rateLimit == null) {
             rateLimit = new RateLimit(DEFAULT_MAX_ATTEMPTS, DEFAULT_WINDOW, false, 1);
+        }
+        if (bridge == null) {
+            bridge = new Bridge(null, null);
         }
     }
 
@@ -41,6 +54,36 @@ public record IntakeProperties(String apiKey, RateLimit rateLimit) {
      */
     public boolean isConfigured() {
         return apiKey != null && !apiKey.isBlank();
+    }
+
+    /** True se il ponte verso n8n ha un webhook configurato. */
+    public boolean isBridgeConfigured() {
+        return bridge != null && bridge.isConfigured();
+    }
+
+    /**
+     * Ponte autenticato verso il webhook n8n della sezione «Intake da PDF».
+     *
+     * @param webhookUrl URL completo del webhook n8n; vuoto o assente significa ponte spento
+     * @param timeout attesa massima della risposta di n8n (default due minuti)
+     */
+    public record Bridge(String webhookUrl, Duration timeout) {
+
+        public Bridge {
+            if (timeout == null || timeout.isNegative() || timeout.isZero()) {
+                timeout = DEFAULT_BRIDGE_TIMEOUT;
+            }
+        }
+
+        /** Indirizzo ripulito dagli spazi esterni, oppure {@code null} se il ponte è spento. */
+        public String webhookUrlOrNull() {
+            return webhookUrl == null || webhookUrl.isBlank() ? null : webhookUrl.trim();
+        }
+
+        /** True se l'URL del webhook è configurato. */
+        public boolean isConfigured() {
+            return webhookUrlOrNull() != null;
+        }
     }
 
     /**

@@ -12,6 +12,8 @@ import type {
   DeliveryDetailResponse,
   DeliverySummaryResponse,
   IncidentDetailResponse,
+  IntakeBridgeOfferResponse,
+  IntakeBridgeStatusResponse,
   IncidentStatus,
   IncidentSummaryResponse,
   IncidentType,
@@ -577,5 +579,29 @@ export function updateProduct(id: string, request: UpdateProductRequest): Promis
   return apiFetch<ProductResponse>(`/api/v1/products/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: request,
+  });
+}
+
+// --- Ponte «Intake da PDF» (sezione locale) ---
+
+/** Dice se il ponte verso n8n è configurato su questo server: un booleano, niente segreti. */
+export function getIntakeBridgeStatus(): Promise<IntakeBridgeStatusResponse> {
+  return apiFetch<IntakeBridgeStatusResponse>('/api/v1/intake/bridge');
+}
+
+/**
+ * Invia il PDF al ponte del backend. Il corpo è un `FormData`: il `Content-Type` con il boundary
+ * lo imposta il browser (vedi `apiFetch`), il file viaggia nella parte `file`.
+ */
+export function uploadIntakeDocument(
+  file: File,
+  signal?: AbortSignal,
+): Promise<IntakeBridgeOfferResponse> {
+  const body = new FormData();
+  body.append('file', file, file.name);
+  return apiFetch<IntakeBridgeOfferResponse>('/api/v1/intake/bridge/offers', {
+    method: 'POST',
+    body,
+    signal,
   });
 }

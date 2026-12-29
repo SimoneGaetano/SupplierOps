@@ -18,6 +18,17 @@ prezzi diversi per lo stesso articolo, due date di validità, due partite IVA in
 ambiguo: `null` più una voce in `issues`. Quando il dato non c'è, la risposta corretta è dire che
 non c'è.
 
+## Se il documento non è un'offerta
+
+La pipeline trata offerte di fornitori in risposta a una richiesta di offerta. Se il documento è di
+un altro tipo — per esempio una fattura, una bolla di consegna, un ordine o un contratto — non
+adattarlo allo schema: restituisci `rfqNumber`, `supplierVatNumber`, `currency` e `validUntil` a
+`null`, `lines` vuoto e, per ciascuno di questi cinque campi (incluso `lines`), una voce in `issues`
+con `kind: "MISSING"` che dice che il documento non è un'offerta (per esempio «Il documento è una
+fattura, non un'offerta: manca il numero della richiesta di offerta»). Un modulo con segnaposto (per esempio `[Partita IVA]` o
+`[GG/MM/AAAA]`) non dichiara alcun valore: quei campi restano `null` e vanno in `issues`. Meglio un
+rifiuto chiaro che dati inventati o adattati.
+
 ## Cosa estrarre
 
 | Campo | Regola |

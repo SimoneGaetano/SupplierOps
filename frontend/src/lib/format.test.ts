@@ -5,6 +5,7 @@ import {
   formatBusinessDate,
   formatDays,
   formatInstant,
+  formatInteger,
   formatMoney,
   formatNumber,
   formatQuantity,
@@ -23,6 +24,8 @@ describe('formattazione', () => {
     expect(formatRatio(undefined)).toBe(EMPTY_VALUE);
     expect(formatDays(null)).toBe(EMPTY_VALUE);
     expect(formatNumber(null)).toBe(EMPTY_VALUE);
+    expect(formatInteger(null)).toBe(EMPTY_VALUE);
+    expect(formatInteger(undefined)).toBe(EMPTY_VALUE);
     expect(formatMoney(null)).toBe(EMPTY_VALUE);
     expect(formatMoney(undefined)).toBe(EMPTY_VALUE);
     expect(formatQuantity(null)).toBe(EMPTY_VALUE);
@@ -37,7 +40,14 @@ describe('formattazione', () => {
     expect(formatRatio(0)).toBe('0,0%');
     expect(formatDays(0)).toBe('0,0 gg');
     expect(formatNumber(0)).toBe('0,0');
+    expect(formatInteger(0)).toBe('0');
     expect(plain(formatMoney(0, 'EUR'))).toBe('0,00 €');
+  });
+
+  it('i conteggi interi non hanno decimali (1, non 1,0)', () => {
+    expect(formatInteger(1)).toBe('1');
+    expect(formatInteger(4)).toBe('4');
+    expect(formatInteger(1.0)).toBe('1');
   });
 
   it('formatta rapporti e giorni con i numeri italiani', () => {

@@ -5,12 +5,14 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthProvider';
 import { RequireAuth } from './auth/RequireAuth';
 import { AppShell } from './components/layout/AppShell';
+import { IntakeOperationProvider } from './intake/IntakeOperationProvider';
 import { hideSplash } from './lib/splash';
 import { DeliveryDetailPage } from './pages/deliveries/DeliveryDetailPage';
 import { DeliveryNewPage } from './pages/deliveries/DeliveryNewPage';
 import { HomePage } from './pages/HomePage';
 import { IncidentDetailPage } from './pages/incidents/IncidentDetailPage';
 import { IncidentsPage } from './pages/incidents/IncidentsPage';
+import { IntakePage } from './pages/IntakePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OfferDetailPage } from './pages/offers/OfferDetailPage';
@@ -59,57 +61,60 @@ export function App() {
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/login" element={<LoginPage />} />
-              <Route
-                element={
-                  <RequireAuth>
-                    <AppShell />
-                  </RequireAuth>
-                }
-              >
-                <Route index element={<HomePage />} />
-                <Route path="search" element={<SearchPage />} />
-                <Route path="suppliers" element={<SuppliersPage />} />
-                <Route path="suppliers/new" element={<SupplierNewPage />} />
-                <Route path="suppliers/:supplierId" element={<SupplierDetailPage />} />
-                <Route path="suppliers/:supplierId/edit" element={<SupplierEditPage />} />
+          <IntakeOperationProvider>
+            <BrowserRouter>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
                 <Route
-                  path="suppliers/:supplierId/contacts/new"
-                  element={<SupplierContactNewPage />}
-                />
-                <Route
-                  path="suppliers/:supplierId/contacts/:contactId/edit"
-                  element={<SupplierContactEditPage />}
-                />
-                <Route path="products" element={<ProductsPage />} />
-                <Route path="products/new" element={<ProductNewPage />} />
-                <Route path="products/:productId" element={<ProductDetailPage />} />
-                <Route path="products/:productId/edit" element={<ProductEditPage />} />
-                <Route path="reports" element={<ReportsPage />} />
-                <Route path="reports/:supplierId" element={<ReportDetailPage />} />
-                <Route path="rfqs" element={<RfqsPage />} />
-                <Route path="rfqs/new" element={<RfqNewPage />} />
-                <Route path="rfqs/:rfqId" element={<RfqDetailPage />} />
-                <Route path="rfqs/:rfqId/edit" element={<RfqEditPage />} />
-                <Route path="rfqs/:rfqId/compare" element={<RfqComparePage />} />
-                <Route path="rfqs/:rfqId/offers/new" element={<OfferNewPage />} />
-                <Route path="offers/:offerId" element={<OfferDetailPage />} />
-                <Route path="offers/:offerId/edit" element={<OfferEditPage />} />
-                <Route path="orders" element={<OrdersPage />} />
-                <Route path="orders/:orderId" element={<OrderDetailPage />} />
-                <Route path="orders/:orderId/deliveries/new" element={<DeliveryNewPage />} />
-                <Route path="deliveries/:deliveryId" element={<DeliveryDetailPage />} />
-                <Route path="incidents" element={<IncidentsPage />} />
-                <Route path="incidents/:incidentId" element={<IncidentDetailPage />} />
-                <Route path="users" element={<UsersPage />} />
-                <Route path="users/new" element={<UserNewPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
+                  element={
+                    <RequireAuth>
+                      <AppShell />
+                    </RequireAuth>
+                  }
+                >
+                  <Route index element={<HomePage />} />
+                  <Route path="search" element={<SearchPage />} />
+                  <Route path="suppliers" element={<SuppliersPage />} />
+                  <Route path="suppliers/new" element={<SupplierNewPage />} />
+                  <Route path="suppliers/:supplierId" element={<SupplierDetailPage />} />
+                  <Route path="suppliers/:supplierId/edit" element={<SupplierEditPage />} />
+                  <Route
+                    path="suppliers/:supplierId/contacts/new"
+                    element={<SupplierContactNewPage />}
+                  />
+                  <Route
+                    path="suppliers/:supplierId/contacts/:contactId/edit"
+                    element={<SupplierContactEditPage />}
+                  />
+                  <Route path="products" element={<ProductsPage />} />
+                  <Route path="products/new" element={<ProductNewPage />} />
+                  <Route path="products/:productId" element={<ProductDetailPage />} />
+                  <Route path="products/:productId/edit" element={<ProductEditPage />} />
+                  <Route path="reports" element={<ReportsPage />} />
+                  <Route path="reports/:supplierId" element={<ReportDetailPage />} />
+                  <Route path="rfqs" element={<RfqsPage />} />
+                  <Route path="rfqs/new" element={<RfqNewPage />} />
+                  <Route path="rfqs/:rfqId" element={<RfqDetailPage />} />
+                  <Route path="rfqs/:rfqId/edit" element={<RfqEditPage />} />
+                  <Route path="rfqs/:rfqId/compare" element={<RfqComparePage />} />
+                  <Route path="rfqs/:rfqId/offers/new" element={<OfferNewPage />} />
+                  <Route path="offers/:offerId" element={<OfferDetailPage />} />
+                  <Route path="offers/:offerId/edit" element={<OfferEditPage />} />
+                  <Route path="orders" element={<OrdersPage />} />
+                  <Route path="orders/:orderId" element={<OrderDetailPage />} />
+                  <Route path="orders/:orderId/deliveries/new" element={<DeliveryNewPage />} />
+                  <Route path="deliveries/:deliveryId" element={<DeliveryDetailPage />} />
+                  <Route path="incidents" element={<IncidentsPage />} />
+                  <Route path="incidents/:incidentId" element={<IncidentDetailPage />} />
+                  <Route path="users" element={<UsersPage />} />
+                  <Route path="users/new" element={<UserNewPage />} />
+                  <Route path="settings" element={<SettingsPage />} />
+                  <Route path="intake" element={<IntakePage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Routes>
+            </BrowserRouter>
+          </IntakeOperationProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ThemeProvider>

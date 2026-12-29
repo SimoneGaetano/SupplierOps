@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { createDelivery, getOrder } from '../../api/endpoints';
 import type { DeliveryLineRequest } from '../../api/types';
+import { HorizontalBar } from '../../components/charts/HorizontalBar';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -186,6 +187,24 @@ export function DeliveryNewPage() {
                         </td>
                         <td className="px-4 py-3 text-text tabular-nums">
                           {formatQuantity(line.quantityReceived)}
+                          <HorizontalBar
+                            compact
+                            className="mt-1.5 w-20"
+                            label={`${line.description}: quantità ricevuta`}
+                            ratio={
+                              line.quantityOrdered > 0
+                                ? line.quantityReceived / line.quantityOrdered
+                                : null
+                            }
+                            text={`${formatQuantity(line.quantityReceived)} / ${formatQuantity(line.quantityOrdered)}`}
+                            tone={
+                              fullyReceived
+                                ? 'success'
+                                : line.quantityReceived > 0
+                                  ? 'warning'
+                                  : 'neutral'
+                            }
+                          />
                         </td>
                         <td className="px-4 py-3 text-text tabular-nums">
                           {formatQuantity(residual)}

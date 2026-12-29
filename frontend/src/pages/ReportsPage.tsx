@@ -3,17 +3,15 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { listReports } from '../api/endpoints';
-import { Badge } from '../components/ui/Badge';
-import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Field } from '../components/ui/Field';
 import { IconChart } from '../components/ui/icons';
 import { Input, Select } from '../components/ui/Input';
-import { MetricValue } from '../components/ui/MetricValue';
-import { PageHeader } from '../components/ui/PageHeader';
 import { Pagination } from '../components/ui/Pagination';
 import { ProblemAlert } from '../components/ui/ProblemAlert';
 import { TableSkeleton } from '../components/ui/Skeleton';
+import { cx } from '../lib/cx';
+import { formatDays, formatRatio } from '../lib/format';
 import { useDefaultPageSize } from '../preferences/useUserPreferences';
 
 /**
@@ -66,15 +64,21 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="KPI per fornitore"
-        description="Senza date: ultimi 90 giorni (data di business del server)."
-        badge={query.data && <Badge tone="neutral">{query.data.totalElements} fornitori</Badge>}
-      />
+    <div className="space-y-[18px]">
+      <div className="space-y-1">
+        <h1 className="text-[30px] leading-tight font-bold tracking-tight text-text">
+          KPI per fornitore
+        </h1>
+        <p className="text-[13px] text-text-muted">
+          {filtersActive ? 'Finestra selezionata' : 'Ultimi 90 giorni'}
+          {query.data
+            ? ` · ${query.data.totalElements} ${query.data.totalElements === 1 ? 'fornitore' : 'fornitori'}`
+            : ''}
+        </p>
+      </div>
 
-      <Card className="p-4">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div className="kpi-card">
+        <div className="grid gap-4 md:grid-cols-3">
           <Field htmlFor="reports-from" label="Dal (data di business)">
             <Input
               id="reports-from"
@@ -102,7 +106,7 @@ export function ReportsPage() {
             </Select>
           </Field>
         </div>
-      </Card>
+      </div>
 
       {query.isError && (
         <ProblemAlert
@@ -128,72 +132,54 @@ export function ReportsPage() {
               onAction={resetFilters}
             />
           ) : (
-            <Card className="overflow-hidden">
-              <div className="relative overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <caption className="sr-only">KPI per fornitore</caption>
-                  <thead className="bg-surface-muted text-left text-xs tracking-wide text-text-muted uppercase">
-                    <tr>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        Fornitore
-                      </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        Puntualità
-                      </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        Fill rate
-                      </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        Lead time medio
-                      </th>
-                      <th scope="col" className="px-4 py-3 font-medium">
-                        Tasso incidenti
-                      </th>
-                      <th scope="col" className="px-4 py-3">
-                        <span className="sr-only">Azioni</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {query.data.content.map((row) => (
-                      <tr
-                        key={row.supplierId}
-                        className="border-t border-border hover:bg-surface-muted/60"
-                      >
-                        <td className="px-4 py-3 font-medium text-text">
-                          <Link
-                            to={detailQuery(row.supplierId)}
-                            className="hover:text-primary-ink hover:underline"
-                          >
-                            {row.supplierName}
-                          </Link>
-                        </td>
-                        <td className="px-4 py-3">
-                          <MetricValue kind="rate" value={row.metrics.onTimeDeliveryRate.value} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <MetricValue kind="rate" value={row.metrics.fillRate.value} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <MetricValue kind="days" value={row.metrics.averageLeadTimeDays.value} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <MetricValue kind="rate" value={row.metrics.incidentRate.value} />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            to={detailQuery(row.supplierId)}
-                            className="text-sm font-medium text-primary-ink hover:underline"
-                          >
-                            Dettaglio
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
+            <div className="space-y-[18px]">
+              {query.data.content.map((row) => (
+                <Link
+                  key={row.supplierId}
+                  to={detailQuery(row.supplierId)}
+                  aria-label={`Apri KPI di ${row.supplierName}`}
+                  className="kpi-card kpi-card-link"
+                >
+                  <div className="mb-5 flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="grid size-[42px] shrink-0 place-items-center rounded-xl bg-primary font-bold text-on-primary"
+                    >
+                      {initials(row.supplierName)}
+                    </span>
+                    <h2 className="text-base font-bold break-words text-text">
+                      {row.supplierName}
+                    </h2>
+                  </div>
+                  <div className="kpi-row">
+                    <RateMetric
+                      label="Puntualità"
+                      tone="success"
+                      value={row.metrics.onTimeDeliveryRate.value}
+                      ariaLabel={`${row.supplierName}: puntualità`}
+                    />
+                    <RateMetric
+                      label="Fill rate"
+                      tone="primary"
+                      value={row.metrics.fillRate.value}
+                      ariaLabel={`${row.supplierName}: fill rate`}
+                    />
+                    <div>
+                      <p className="text-[13px] text-text-muted">Lead time medio</p>
+                      <p className="mt-1 text-[22px] font-bold text-text tabular-nums">
+                        {formatDays(row.metrics.averageLeadTimeDays.value)}
+                      </p>
+                    </div>
+                    <RateMetric
+                      label="Tasso incidenti"
+                      tone="warning"
+                      value={row.metrics.incidentRate.value}
+                      ariaLabel={`${row.supplierName}: tasso incidenti`}
+                    />
+                  </div>
+                </Link>
+              ))}
+            </div>
           )}
           <Pagination
             page={query.data.page}
@@ -203,6 +189,54 @@ export function ReportsPage() {
           />
         </>
       )}
+    </div>
+  );
+}
+
+type RateTone = 'primary' | 'success' | 'warning';
+
+const FILL_TONES: Record<RateTone, string> = {
+  primary: 'bg-primary',
+  success: 'bg-success',
+  warning: 'bg-warning',
+};
+
+function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) {
+    return '?';
+  }
+  if (words.length === 1) {
+    return words[0].slice(0, 2).toUpperCase();
+  }
+  return `${words[0].charAt(0)}${words[1].charAt(0)}`.toUpperCase();
+}
+
+interface RateMetricProps {
+  label: string;
+  value: number | null;
+  tone: RateTone;
+  ariaLabel: string;
+}
+
+function RateMetric({ label, value, tone, ariaLabel }: RateMetricProps) {
+  const text = formatRatio(value);
+  return (
+    <div>
+      <p className="text-[13px] text-text-muted">{label}</p>
+      <p className="mt-1 mb-2 text-[22px] font-bold text-text tabular-nums">{text}</p>
+      <div
+        role="img"
+        aria-label={value === null ? `${ariaLabel}: nessun dato` : `${ariaLabel}: ${text}`}
+        className={cx(
+          'kpi-track h-1.5 overflow-hidden rounded-[3px]',
+          value === null ? 'kpi-track-empty' : 'bg-border',
+        )}
+      >
+        {value !== null && (
+          <div className={cx('kpi-fill', FILL_TONES[tone])} style={{ width: `${value * 100}%` }} />
+        )}
+      </div>
     </div>
   );
 }

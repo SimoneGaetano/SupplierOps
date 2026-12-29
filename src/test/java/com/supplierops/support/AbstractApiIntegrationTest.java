@@ -2,6 +2,7 @@ package com.supplierops.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -213,6 +214,33 @@ public abstract class AbstractApiIntegrationTest {
                     HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8));
         }
         return send(builder);
+    }
+
+    /**
+     * Richiesta multipart con un solo file, come la fa il browser dalla sezione «Intake da PDF».
+     *
+     * <p>Il corpo viene composto a mano con un boundary casuale: niente librerie di test HTTP,
+     * così la richiesta attraversa esattamente la stessa catena di un caricamento vero (filtri di
+     * sicurezza, parser multipart di Spring, controller).</p>
+     */
+    protected ApiResponse uploadFile(String path, String partName, String fileName, byte[] content,
+                                     String bearerToken) {
+        String boundary = "----supplierops-" + UUID.randomUUID();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        try {
+            body.write(("--" + boundary + "\r\n").getBytes(StandardCharsets.US_ASCII));
+            body.write(("Content-Disposition: form-data; name=\"" + partName + "\"; filename=\""
+                    + fileName + "\"\r\n").getBytes(StandardCharsets.UTF_8));
+            body.write("Content-Type: application/pdf\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            body.write(content);
+            body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.US_ASCII));
+        } catch (IOException exception) {
+            throw new IllegalStateException("Composizione della richiesta multipart fallita", exception);
+        }
+        HttpRequest.Builder builder = HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        return send(authorize(builder, bearerToken));
     }
 
     /**

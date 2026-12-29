@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
+import { Fragment } from 'react';
+import type { CSSProperties } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { getReport } from '../api/endpoints';
-import { Card, CardHeader } from '../components/ui/Card';
-import { DetailItem } from '../components/ui/DetailItem';
-import { MetricValue } from '../components/ui/MetricValue';
+import type { ChartTone } from '../components/charts/HorizontalBar';
+import { KpiGauge } from '../components/charts/KpiGauge';
+import { LeadTimeScale } from '../components/charts/LeadTimeScale';
 import { BackLink } from '../components/ui/PageHeader';
 import { ProblemAlert } from '../components/ui/ProblemAlert';
 import { DetailSkeleton } from '../components/ui/Skeleton';
-import { formatBusinessDate, formatNumber } from '../lib/format';
+import { cx } from '../lib/cx';
+import { formatBusinessDate, formatInteger, formatNumber } from '../lib/format';
 
 const INCIDENT_LABELS: Record<string, string> = {
   LATE_DELIVERY: 'Ritardo',
@@ -50,101 +53,149 @@ export function ReportDetailPage() {
   const detail = query.data;
   const metrics = detail.metrics;
   const counts = detail.counts;
-  const countItems: { label: string; value: number }[] = [
-    { label: 'Ordini approvati', value: counts.approvedOrders },
-    { label: 'Ordini completati', value: counts.completedOrders },
-    { label: 'Ordini con consegna', value: counts.deliveredOrders },
-    { label: 'Righe con consegna', value: counts.deliveredOrderLines },
-    { label: 'Incidenti aperti', value: counts.openIncidents },
+  const flowSteps = [
+    { label: 'Approvati', count: counts.approvedOrders, color: 'var(--so-primary)' },
+    { label: 'Con consegna', count: counts.deliveredOrders, color: 'var(--so-info)' },
+    { label: 'Completati', count: counts.completedOrders, color: 'var(--so-text-muted)' },
   ];
+  const incidentEntries = Object.keys(INCIDENT_LABELS).map(
+    (type) => [type, counts.incidentsByType[type] ?? 0] as const,
+  );
+  const openIncidentsLabel = counts.openIncidents === 1 ? 'aperto' : 'aperti';
+  const onTime = metrics.onTimeDeliveryRate;
+  const fillRate = metrics.fillRate;
+  const leadTime = metrics.averageLeadTimeDays;
+  const incidentRate = metrics.incidentRate;
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-2">
-        <BackLink to="/reports">KPI fornitori</BackLink>
-        <h1 className="text-2xl font-bold tracking-tight text-text">{detail.supplierName}</h1>
-        <p className="text-sm text-text-muted">
-          Finestra sulle date di approvazione: dal {formatBusinessDate(detail.from)} al{' '}
-          {formatBusinessDate(detail.to)}.
+    <div className="space-y-[18px]">
+      <div className="space-y-1">
+        <h1 className="text-[30px] leading-tight font-bold tracking-tight text-text">
+          {detail.supplierName}
+        </h1>
+        <p className="text-[13px] text-text-muted">
+          Dal {formatBusinessDate(detail.from)} al {formatBusinessDate(detail.to)}
         </p>
       </div>
+      <BackLink to="/reports">KPI fornitori</BackLink>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="kpi-grid">
         <MetricCard
           title="Puntualità"
-          kind="rate"
-          value={metrics.onTimeDeliveryRate.value}
-          numerator={metrics.onTimeDeliveryRate.numerator}
-          denominator={metrics.onTimeDeliveryRate.denominator}
+          value={onTime.value}
+          note={
+            onTime.denominator === 0
+              ? 'Nessun ordine completato (0 / 0)'
+              : fraction(onTime.numerator, onTime.denominator)
+          }
+          gaugeTone="success"
         />
         <MetricCard
           title="Fill rate"
-          kind="rate"
-          value={metrics.fillRate.value}
-          numerator={formatNumber(metrics.fillRate.numerator)}
-          denominator={formatNumber(metrics.fillRate.denominator)}
+          value={fillRate.value}
+          note={`${formatInteger(fillRate.numerator)} ricevuti su ${formatInteger(fillRate.denominator)} ordinati`}
+          gaugeTone="primary"
         />
         <MetricCard
           title="Lead time medio"
-          kind="days"
-          value={metrics.averageLeadTimeDays.value}
-          numerator={metrics.averageLeadTimeDays.numerator}
-          denominator={metrics.averageLeadTimeDays.denominator}
+          value={leadTime.value}
+          note={fraction(leadTime.numerator, leadTime.denominator)}
         />
         <MetricCard
           title="Tasso incidenti"
-          kind="rate"
-          value={metrics.incidentRate.value}
-          numerator={metrics.incidentRate.numerator}
-          denominator={metrics.incidentRate.denominator}
+          value={incidentRate.value}
+          note={`${fraction(incidentRate.numerator, incidentRate.denominator)} · più basso è meglio`}
+          gaugeTone="warning"
         />
       </div>
 
-      <section aria-label="Conteggi">
-        <Card className="p-4 sm:p-5">
-          <CardHeader title="Conteggi" description="I numeri che compongono gli indicatori." />
-          <dl className="mt-4 grid gap-4 text-sm md:grid-cols-2 lg:grid-cols-3">
-            {countItems.map((item) => (
-              <DetailItem key={item.label} label={item.label} value={formatNumber(item.value)} />
+      <section aria-label="Flusso ordini">
+        <div className="kpi-card">
+          <h2 className="text-base font-bold text-text">Flusso ordini</h2>
+          <div className="kpi-flow">
+            {flowSteps.map((step, index) => (
+              <Fragment key={step.label}>
+                {index > 0 && <div className="kpi-link" aria-hidden="true" />}
+                <div className="kpi-node" style={{ '--node-color': step.color } as CSSProperties}>
+                  <b className="block text-[32px] leading-none font-bold text-text tabular-nums">
+                    {formatInteger(step.count)}
+                  </b>
+                  <span className="mt-1 block text-base text-text">{step.label}</span>
+                </div>
+              </Fragment>
             ))}
-          </dl>
+          </div>
+          <p className="mt-4 text-[13px] text-text-muted">
+            {formatInteger(counts.deliveredOrderLines)} righe con consegna
+          </p>
+        </div>
+      </section>
 
-          <h3 className="mt-6 text-sm font-semibold text-text">Incidenti per tipo</h3>
-          <ul className="mt-2 grid gap-1 text-sm md:grid-cols-2 lg:grid-cols-3">
-            {Object.entries(counts.incidentsByType).map(([type, count]) => (
-              <li key={type} className="flex justify-between gap-3 border-b border-border py-1">
-                <span className="text-text-muted">{INCIDENT_LABELS[type] ?? type}</span>
-                <span className="font-medium text-text tabular-nums">{formatNumber(count)}</span>
+      <section aria-label="Incidenti per tipo">
+        <div className="kpi-card">
+          <h2 className="text-base font-bold text-text">
+            Incidenti per tipo · {formatInteger(counts.openIncidents)} {openIncidentsLabel}
+          </h2>
+          <ul className="mt-3.5 flex flex-wrap gap-2">
+            {incidentEntries.map(([type, count]) => (
+              <li
+                key={type}
+                className={cx(
+                  'rounded-lg border px-3 py-1.5 text-[13px]',
+                  count > 0
+                    ? 'border-warning bg-warning-soft font-bold text-text'
+                    : 'border-border text-text-muted',
+                )}
+              >
+                {INCIDENT_LABELS[type] ?? type}:{' '}
+                <span className="tabular-nums">{formatInteger(count)}</span>
               </li>
             ))}
           </ul>
-        </Card>
+        </div>
       </section>
     </div>
   );
 }
 
-interface MetricCardProps {
-  title: string;
-  kind: 'rate' | 'days';
-  value: number | null;
-  numerator: number | string;
-  denominator: number | string;
+function fraction(numerator: number, denominator: number) {
+  return `${formatInteger(numerator)} / ${formatInteger(denominator)}`;
 }
 
-function MetricCard({ title, kind, value, numerator, denominator }: MetricCardProps) {
+interface MetricCardProps {
+  title: string;
+  value: number | null;
+  note: string;
+  /** Presente solo per le metriche che sono un rapporto fra 0 e 1: disegna l'anello. */
+  gaugeTone?: ChartTone;
+}
+
+function MetricCard({ title, value, note, gaugeTone }: MetricCardProps) {
   return (
-    <Card className="p-4">
-      <h2 className="text-xs font-semibold tracking-wide text-text-muted uppercase">{title}</h2>
-      <div className="mt-2 text-lg">
-        <MetricValue
-          kind={kind}
-          value={value}
-          numerator={numerator}
-          denominator={denominator}
-          showFraction
-        />
-      </div>
-    </Card>
+    <div className="kpi-card flex flex-col items-center text-center">
+      <h2 className="text-base font-bold text-text">{title}</h2>
+      {gaugeTone ? (
+        <>
+          <div className="my-3.5">
+            <KpiGauge label={title} value={value} tone={gaugeTone} hideLabel />
+          </div>
+          <p className="text-[13px] text-text-muted">{note}</p>
+        </>
+      ) : (
+        <>
+          <p className="mt-9 mb-6 text-[40px] leading-none font-bold text-text tabular-nums">
+            {value === null ? (
+              '—'
+            ) : (
+              <>
+                {formatNumber(value)} <small className="text-[13px] font-normal">gg</small>
+              </>
+            )}
+          </p>
+          <LeadTimeScale value={value} className="mb-6 px-4" />
+          <p className="text-[13px] text-text-muted tabular-nums">{note}</p>
+        </>
+      )}
+    </div>
   );
 }

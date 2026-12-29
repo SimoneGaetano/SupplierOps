@@ -48,6 +48,15 @@ spring:
   flyway:
     locations: classpath:db/migration
 
+  # Multipart della sezione «Intake da PDF»: il ponte accetta PDF fino a 1 MB (controllo nel
+  # service). Il limite di Spring è più largo di proposito: così la richiesta arriva al controller
+  # e anche un file molto più grande riceve il 413 con codice payload_too_large (gestito in
+  # ApiExceptionHandler), invece di un errore generico.
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
+
 # In M1 erano esposti soltanto health e info (nessun altro endpoint actuator).
 management:
   endpoints:
@@ -139,6 +148,13 @@ supplierops:
       window: 1m
       trust-forwarded-for: ${SUPPLIEROPS_TRUST_FORWARDED_FOR:false}
       trusted-proxy-count: ${SUPPLIEROPS_TRUSTED_PROXY_COUNT:1}
+    # Ponte della sezione locale «Intake da PDF»: URL del webhook n8n. Vuoto di default = ponte
+    # spento (503) e sezione oscurata nell'interfaccia; sulla demo pubblica n8n non è ospitato.
+    # Il browser non vede mai questo URL né la chiave d'intake: chiama il backend con il proprio
+    # token e il backend inoltra il documento come multipart.
+    bridge:
+      webhook-url: ${SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL:}
+      timeout: 120s
 
   # Bootstrap del primo amministratore: usato solo se il database non ha utenti.
   bootstrap:

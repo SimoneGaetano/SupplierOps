@@ -97,7 +97,7 @@ class DemoDataSeederIntegrationTest {
 
         assertDemoDataset();
         Rfq intakeAfter = intakeRfq();
-        // D23: la richiesta dedicata all'intake non si tocca dopo l'invio.
+        // La richiesta dedicata all'intake non si tocca dopo l'invio.
         assertThat(intakeAfter.getId()).isEqualTo(intakeBefore.getId());
         assertThat(intakeAfter.getNumber()).isEqualTo(intakeBefore.getNumber());
         assertThat(intakeAfter.getStatus()).isEqualTo(RfqStatus.SENT);

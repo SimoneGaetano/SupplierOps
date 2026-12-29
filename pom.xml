@@ -136,6 +136,11 @@
                     <systemPropertyVariables>
                         <supplierops.demo.seed>false</supplierops.demo.seed>
                         <supplierops.intake.api-key>test-only-intake-key-0123456789</supplierops.intake.api-key>
+                        <!-- Ponte «Intake da PDF» spento di default nei test: una variabile
+                             SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL esportata nella shell non deve
+                             far chiamare n8n veri alla suite. Le classi del ponte dichiarano il
+                             proprio URL locale in @DynamicPropertySource. -->
+                        <supplierops.intake.bridge.webhook-url></supplierops.intake.bridge.webhook-url>
                         <supplierops.security.jwt.secret>test-only-jwt-secret-0123456789abcdef</supplierops.security.jwt.secret>
                         <supplierops.bootstrap.admin.email></supplierops.bootstrap.admin.email>
                         <supplierops.bootstrap.admin.password></supplierops.bootstrap.admin.password>

@@ -144,6 +144,18 @@ public enum ApiErrorCode {
     /** L'endpoint di intake non ha una chiave configurata e non accetta chiamate. */
     INTAKE_NOT_CONFIGURED("intake_not_configured"),
 
+    /** Il ponte della sezione «Intake da PDF» non ha un webhook n8n configurato su questo server. */
+    INTAKE_BRIDGE_NOT_CONFIGURED("intake_bridge_not_configured"),
+
+    /** Il servizio n8n del ponte non è raggiungibile o ha risposto in modo inatteso. */
+    INTAKE_BRIDGE_UNAVAILABLE("intake_bridge_unavailable"),
+
+    /** PDF valido ma rifiutato dal workflow (per esempio non è fra i campioni riconosciuti). */
+    INTAKE_DOCUMENT_NOT_ACCEPTED("intake_document_not_accepted"),
+
+    /** Il file caricato supera il limite consentito (1 MB per il ponte, limite multipart). */
+    PAYLOAD_TOO_LARGE("payload_too_large"),
+
     /** Password che non rispetta la policy di lunghezza. */
     WEAK_PASSWORD("weak_password"),
 

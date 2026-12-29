@@ -173,6 +173,195 @@
   }
 }
 
+/* Grafici SVG/CSS (KPI, avanzamento, ripartizione): ingresso leggero, una volta sola. La barra
+   cresce da sinistra con una scala, l'anello compare in dissolvenza. Con "movimento ridotto"
+   restano subito i fotogrammi finali, senza animazioni. */
+@keyframes chart-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes chart-gauge-grow {
+  from {
+    stroke-dasharray: 0 100;
+  }
+  to {
+    stroke-dasharray: var(--gauge-dash, 100) 100;
+  }
+}
+.chart-bar-fill {
+  transform-origin: left center;
+  animation: chart-bar-grow 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.chart-gauge-arc {
+  animation: chart-gauge-grow 1200ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-bar-fill,
+  .chart-gauge-arc {
+    animation: none;
+  }
+}
+
+/* Anelli KPI: nessun bordo né outline quadrato attorno all'SVG (nemmeno da focus del browser). */
+.kpi-gauge,
+.kpi-gauge svg {
+  border: 0;
+  outline: none;
+}
+
+/* Pagine KPI (dettaglio fornitore ed elenco): card, flusso ordini e barrette.
+   Stessa impostazione visiva della bozza di redesign, con i soli token del tema. */
+@keyframes kpi-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+@keyframes kpi-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes lead-time-move {
+  from {
+    transform: translateX(var(--lead-start, 0px));
+  }
+}
+@keyframes kpi-run {
+  to {
+    background-position: 14px 0;
+  }
+}
+.kpi-card {
+  border: 1px solid var(--so-border);
+  border-radius: 18px;
+  background-color: var(--so-surface);
+  padding: 22px;
+  animation: kpi-rise 0.6s ease-out both;
+  transition: border-color 0.25s ease;
+}
+.kpi-card-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.kpi-card-link:hover {
+  border-color: var(--so-text-muted);
+}
+.kpi-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.kpi-row {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 900px) {
+  .kpi-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.kpi-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+.kpi-node {
+  flex: 1;
+  min-width: 110px;
+  text-align: center;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--node-color);
+  background: color-mix(in srgb, var(--node-color) 15%, transparent);
+}
+.kpi-link {
+  flex: 0 0 46px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--so-primary) 0 8px, transparent 8px 14px);
+  animation: kpi-run 0.7s linear infinite;
+}
+.kpi-track-empty {
+  background: repeating-linear-gradient(90deg, var(--so-border) 0 6px, transparent 6px 10px);
+}
+.kpi-fill {
+  height: 100%;
+  border-radius: 3px;
+  transform-origin: left;
+  animation: kpi-grow 1.2s ease-out both;
+}
+.lead-time-marker {
+  animation: lead-time-move 1.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kpi-card,
+  .kpi-fill,
+  .kpi-link,
+  .lead-time-marker {
+    animation: none;
+  }
+}
+
+/* Intake da PDF: effetto della voce in barra laterale e riga di scansione del documento nella
+   vista di attesa. Con "movimento ridotto" restano fermi il bordo acceso del pulsante e la linea
+   a metà foglio. */
+@keyframes intake-glow {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1px rgb(232 137 92 / 0.2);
+    background-color: rgb(168 72 31 / 0.08);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1px rgb(232 137 92 / 0.9);
+    background-color: rgb(168 72 31 / 0.25);
+  }
+}
+.intake-running {
+  animation: intake-glow 1.8s ease-in-out infinite;
+}
+.intake-done::after,
+.intake-error::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: #4ade80;
+}
+.intake-error::after {
+  background: #f87171;
+}
+@keyframes pdf-scan {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(12px);
+  }
+}
+.pdf-scan-line {
+  animation: pdf-scan 1.8s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intake-running {
+    animation: none;
+    box-shadow: inset 0 0 0 1px #e8895c;
+  }
+  .pdf-scan-line {
+    animation: none;
+    transform: translateY(6px);
+  }
+}
+
 @theme {
   /* Nessun font esterno: solo lo stack di sistema. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

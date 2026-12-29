@@ -2,6 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../auth/AuthContext';
 import { usePermissions } from '../../auth/usePermissions';
+import { useIntakeOperation } from '../../intake/IntakeOperationContext';
 import { cx } from '../../lib/cx';
 import { Logo, LogoMark } from '../brand/Logo';
 import { Button } from '../ui/Button';
@@ -15,6 +16,7 @@ import {
   IconProducts,
   IconRfq,
   IconSuppliers,
+  IconUpload,
   IconUsers,
 } from '../ui/icons';
 
@@ -49,6 +51,7 @@ const NAV_GROUPS: { label: string; adminOnly?: boolean; items: NavItem[] }[] = [
       { to: '/rfqs', label: 'Richieste di offerta', Icon: IconRfq, end: false },
       { to: '/orders', label: 'Ordini', Icon: IconOrders, end: false },
       { to: '/incidents', label: 'Incidenti', Icon: IconIncidents, end: false },
+      { to: '/intake', label: 'Intake da PDF', Icon: IconUpload, end: false },
     ],
   },
   {
@@ -98,6 +101,7 @@ export function Sidebar({
 }: SidebarProps) {
   const { user, logout } = useAuth();
   const { isAdmin } = usePermissions();
+  const { status: intakeStatus, acknowledged: intakeAcknowledged } = useIntakeOperation();
   const navigate = useNavigate();
   const groups = NAV_GROUPS.filter((group) => !group.adminOnly || isAdmin);
 
@@ -158,27 +162,60 @@ export function Sidebar({
             ) : (
               <span className="sr-only">{group.label}</span>
             )}
-            {group.items.map(({ to, label, Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                onClick={onNavigate}
-                title={collapsed ? label : undefined}
-                className={({ isActive }) =>
-                  cx(
-                    'flex items-center gap-3 rounded-lg px-2 py-3 text-base transition-colors lg:py-2 lg:text-sm',
-                    collapsed && 'justify-center',
-                    isActive
-                      ? 'bg-primary-soft font-semibold text-primary-ink'
-                      : 'text-text-muted hover:bg-surface-muted hover:text-text',
-                  )
-                }
-              >
-                <Icon className="size-5 shrink-0" />
-                <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
-              </NavLink>
-            ))}
+            {group.items.map(({ to, label, Icon, end }) => {
+              const outcomeToSee =
+                (intakeStatus === 'success' || intakeStatus === 'error') && !intakeAcknowledged;
+              const intakeState =
+                to === '/intake' && (intakeStatus === 'processing' || outcomeToSee)
+                  ? intakeStatus
+                  : undefined;
+              const intakeEffect =
+                intakeState === 'processing'
+                  ? 'intake-running'
+                  : intakeState === 'success'
+                    ? 'intake-done'
+                    : intakeState === 'error'
+                      ? 'intake-error'
+                      : undefined;
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  onClick={onNavigate}
+                  title={collapsed ? label : undefined}
+                  aria-busy={intakeState === 'processing' ? true : undefined}
+                  className={({ isActive }) =>
+                    cx(
+                      'flex items-center gap-3 rounded-lg px-2 py-3 text-base transition-colors lg:py-2 lg:text-sm',
+                      collapsed && 'justify-center',
+                      isActive
+                        ? 'bg-primary-soft font-semibold text-primary-ink'
+                        : 'text-text-muted hover:bg-surface-muted hover:text-text',
+                      intakeEffect,
+                    )
+                  }
+                >
+                  <Icon className="size-5 shrink-0" />
+                  <span className={collapsed ? 'sr-only' : undefined}>{label}</span>
+                  {to === '/intake' && intakeState === 'processing' && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-[#e8895c] motion-reduce:animate-none"
+                      />
+                      <span className="sr-only">, elaborazione in corso</span>
+                    </>
+                  )}
+                  {to === '/intake' && intakeState === 'success' && (
+                    <span className="sr-only">, ultimo invio riuscito</span>
+                  )}
+                  {to === '/intake' && intakeState === 'error' && (
+                    <span className="sr-only">, ultimo invio non riuscito</span>
+                  )}
+                </NavLink>
+              );
+            })}
           </div>
         ))}
       </nav>
