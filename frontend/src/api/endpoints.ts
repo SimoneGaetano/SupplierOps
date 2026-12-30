@@ -1,5 +1,8 @@
 import { apiFetch } from './client';
 import type {
+  AssistantChatRequest,
+  AssistantChatResponse,
+  AssistantStatusResponse,
   ChangePasswordRequest,
   CreateDeliveryRequest,
   CreateIncidentRequest,
@@ -603,5 +606,25 @@ export function uploadIntakeDocument(
     method: 'POST',
     body,
     signal,
+  });
+}
+
+// --- Assistente in sola lettura ---
+
+/** Dice se l'assistente è configurato su questo server: un booleano, niente segreti. */
+export function getAssistantStatus(): Promise<AssistantStatusResponse> {
+  return apiFetch<AssistantStatusResponse>('/api/v1/assistant/status');
+}
+
+/**
+ * Domanda all'assistente. Il server legge con i permessi e l'ambito dell'utente e restituisce le
+ * citazioni sui soli documenti letti: il client non manda né utente né ruoli.
+ */
+export function sendAssistantMessage(
+  request: AssistantChatRequest,
+): Promise<AssistantChatResponse> {
+  return apiFetch<AssistantChatResponse>('/api/v1/assistant/chat', {
+    method: 'POST',
+    body: request,
   });
 }

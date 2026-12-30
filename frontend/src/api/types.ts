@@ -580,3 +580,39 @@ export interface UpdateProductRequest {
   unitOfMeasure?: UnitOfMeasure;
   active?: boolean;
 }
+
+// --- Assistente in sola lettura ---
+
+/** Stato dell'assistente: `false` significa nessun modello configurato su questo ambiente. */
+export interface AssistantStatusResponse {
+  enabled: boolean;
+}
+
+/** Un turno precedente della sessione: la conversazione vive solo in memoria nel browser. */
+export interface AssistantChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface AssistantChatRequest {
+  message: string;
+  history?: AssistantChatTurn[];
+}
+
+/** Tipo del documento citato: decide l'icona e l'etichetta del collegamento. */
+export type AssistantCitationType =
+  'ORDER' | 'RFQ' | 'OFFER' | 'SUPPLIER' | 'PRODUCT' | 'DELIVERY' | 'INCIDENT' | 'REPORT';
+
+/** Documento citato: la rotta è quella dell'interfaccia, già verificata dal server. */
+export interface AssistantCitationResponse {
+  id: string;
+  type: AssistantCitationType;
+  label: string;
+  href: string;
+}
+
+export interface AssistantChatResponse {
+  answer: string;
+  citations: AssistantCitationResponse[];
+  toolCallsUsed: number;
+}

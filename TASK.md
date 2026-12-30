@@ -322,12 +322,15 @@ Un nuovo documento pubblico si aggiunge solo con una decisione esplicita dell'ut
 
 ## 15. Stato del progetto e prossima azione
 
-**M14.6 completata (29/12/2026).** Grafici SVG/CSS su KPI e avanzamento ordini/consegne, sezione
-locale `/intake` con ponte autenticato verso n8n, workflow con ingresso `Webhook` e ramo modello
-senza allowlist (l'allowlist resta solo nel form pubblico dimostrativo), correzioni al lettore del
-webhook e al ponte per i motivi del modello. Backend **430 test**, frontend **216 test in 49 file**;
-lint, formato, build e suite complete verdi; nessuna migrazione nuova (`V10` resta l'ultima).
+**M15 completata (29/12/2026).** L'assistente in sola lettura: pannello fisso in basso a destra nelle
+schermate autenticate (non nel login), modulo backend `assistant` senza dipendenze AI aggiunte e
+senza tabelle nuove (`V10` resta l'ultima), digest breve e versionato del dominio fra le risorse,
+dodici strumenti di sola lettura che applicano permessi e ambito del server con l'identità del token,
+citazioni verificate sui soli record letti, spegnimento sicuro senza modello configurato
+(`assistant_not_configured`) e `503 assistant_unavailable` sugli errori del provider. Domande d'oro
+in JUnit, inclusi i casi di rifiuto. Backend **461 test**, frontend **223 test in 50 file**; lint,
+formato, build e suite complete verdi.
 
-**Prossima azione: M15 — Assistente in sola lettura.** Pannello discreto nella SPA, backend
-dedicato in sola lettura con digest versionato del dominio, tool tipizzati con permessi e ambito sul
-server, citazioni ai record e domande d'oro (inclusi i casi di rifiuto).
+**Prossima azione: nessuna milestone aperta.** Le estensioni ancora previste dalla roadmap (gestione
+documentale per offerte, ordini e prove di consegna) si pianificano solo se emerge un bisogno
+concreto; l'assistente resta un'estensione: il core funziona senza modello configurato.

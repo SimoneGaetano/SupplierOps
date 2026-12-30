@@ -109,7 +109,10 @@ class SecurityMatrixApiTest extends AbstractApiIntegrationTest {
                 // Endpoint di intake: la chiave API non c'è, quindi il filtro risponde 401.
                 Arguments.of("POST", "/api/v1/intake/offers", "{}"),
                 Arguments.of("GET", "/api/v1/intake/bridge", null),
-                Arguments.of("POST", "/api/v1/intake/bridge/offers", "{}"));
+                Arguments.of("POST", "/api/v1/intake/bridge/offers", "{}"),
+                // Assistente in sola lettura: stato e domanda sono per gli utenti autenticati.
+                Arguments.of("GET", "/api/v1/assistant/status", null),
+                Arguments.of("POST", "/api/v1/assistant/chat", "{}"));
     }
 
     @ParameterizedTest(name = "{0} {1} senza token")

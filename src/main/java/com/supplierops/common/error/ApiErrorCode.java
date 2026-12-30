@@ -153,6 +153,12 @@ public enum ApiErrorCode {
     /** PDF valido ma rifiutato dal workflow (per esempio non è fra i campioni riconosciuti). */
     INTAKE_DOCUMENT_NOT_ACCEPTED("intake_document_not_accepted"),
 
+    /** L'assistente in sola lettura non ha un modello configurato su questo server. */
+    ASSISTANT_NOT_CONFIGURED("assistant_not_configured"),
+
+    /** Il provider del modello dell'assistente non è raggiungibile o ha risposto in modo inatteso. */
+    ASSISTANT_UNAVAILABLE("assistant_unavailable"),
+
     /** Il file caricato supera il limite consentito (1 MB per il ponte, limite multipart). */
     PAYLOAD_TOO_LARGE("payload_too_large"),
 

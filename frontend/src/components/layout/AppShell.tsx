@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 
 import { PreferencesSync } from '../../preferences/PreferencesSync';
 import { useUpdatePreferences, useUserPreferences } from '../../preferences/useUserPreferences';
+import { AssistantWidget } from '../assistant/AssistantWidget';
 import { SearchOverlay } from './SearchOverlay';
 import { ServiceWakeNotice } from './ServiceWakeNotice';
 import { Sidebar } from './Sidebar';
@@ -33,7 +34,9 @@ function writeCollapsed(collapsed: boolean): void {
  * La scorciatoia Ctrl/⌘K apre la ricerca globale da qualunque schermata, senza cambiare pagina;
  * la barra laterale si comprime a sole icone (la scelta resta in `localStorage` e viene salvata
  * nelle preferenze dell'utente) e sotto il breakpoint `lg` diventa un pannello a scomparsa.
- * `PreferencesSync` allinea tema e dimensione di pagina con le preferenze del server.
+ * `PreferencesSync` allinea tema e dimensione di pagina con le preferenze del server. In basso a
+ * destra c'è il pannello dell'assistente in sola lettura: resta montato cambiando pagina, quindi la
+ * conversazione della sessione non si perde.
  */
 export function AppShell() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -111,6 +114,7 @@ export function AppShell() {
         </main>
       </div>
 
+      <AssistantWidget />
       <SearchOverlay open={searchOpen} onClose={closeSearch} />
     </div>
   );

@@ -156,6 +156,26 @@ supplierops:
       webhook-url: ${SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL:}
       timeout: 120s
 
+  # Assistente in sola lettura: pannello nella SPA e modulo /api/v1/assistant. Nessuna dipendenza
+  # AI nel pom: si chiama il provider via HTTP con il protocollo Chat Completions
+  # OpenAI-compatibile (Groq, Gemini, OpenAI, Ollama locale). L'indirizzo è la BASE del provider
+  # (es. http://localhost:11434/v1): il percorso /chat/completions lo aggiunge il client.
+  # Modello o indirizzo vuoti = assistente spento (GET /assistant/status {enabled:false},
+  # POST /assistant/chat 503 assistant_not_configured). La chiave è facoltativa per i modelli
+  # locali. Nessuno dei tre valori arriva mai al browser.
+  assistant:
+    url: ${SUPPLIEROPS_ASSISTANT_URL:}
+    api-key: ${SUPPLIEROPS_ASSISTANT_API_KEY:}
+    model: ${SUPPLIEROPS_ASSISTANT_MODEL:}
+    timeout: 60s
+    max-steps: 4
+    # Limite proprio della chat, per coppia IP + utente: una domanda costa una chiamata al provider.
+    rate-limit:
+      max-attempts: 20
+      window: 1m
+      trust-forwarded-for: ${SUPPLIEROPS_TRUST_FORWARDED_FOR:false}
+      trusted-proxy-count: ${SUPPLIEROPS_TRUSTED_PROXY_COUNT:1}
+
   # Bootstrap del primo amministratore: usato solo se il database non ha utenti.
   bootstrap:
     admin:

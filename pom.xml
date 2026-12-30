@@ -141,6 +141,12 @@
                              far chiamare n8n veri alla suite. Le classi del ponte dichiarano il
                              proprio URL locale in @DynamicPropertySource. -->
                         <supplierops.intake.bridge.webhook-url></supplierops.intake.bridge.webhook-url>
+                        <!-- Assistente spento di default nei test: un indirizzo o un modello
+                             esportati nella shell non devono far chiamare un provider AI vero alla
+                             suite. Le classi dell'assistente dichiarano il proprio provider locale
+                             in @DynamicPropertySource. -->
+                        <supplierops.assistant.url></supplierops.assistant.url>
+                        <supplierops.assistant.model></supplierops.assistant.model>
                         <supplierops.security.jwt.secret>test-only-jwt-secret-0123456789abcdef</supplierops.security.jwt.secret>
                         <supplierops.bootstrap.admin.email></supplierops.bootstrap.admin.email>
                         <supplierops.bootstrap.admin.password></supplierops.bootstrap.admin.password>

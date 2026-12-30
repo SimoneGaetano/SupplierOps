@@ -3,9 +3,13 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { uploadIntakeDocument } from '../../api/endpoints';
+import {
+  getAssistantStatus,
+  sendAssistantMessage,
+  uploadIntakeDocument,
+} from '../../api/endpoints';
 import { AuthContext, type AuthContextValue } from '../../auth/AuthContext';
 import { useIntakeOperation } from '../../intake/IntakeOperationContext';
 import { IntakeOperationProvider } from '../../intake/IntakeOperationProvider';
@@ -14,10 +18,17 @@ import { AppShell } from './AppShell';
 
 vi.mock('../../api/endpoints', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../api/endpoints')>();
-  return { ...actual, uploadIntakeDocument: vi.fn() };
+  return {
+    ...actual,
+    uploadIntakeDocument: vi.fn(),
+    getAssistantStatus: vi.fn(),
+    sendAssistantMessage: vi.fn(),
+  };
 });
 
 const uploadMock = vi.mocked(uploadIntakeDocument);
+const assistantStatusMock = vi.mocked(getAssistantStatus);
+const assistantSendMock = vi.mocked(sendAssistantMessage);
 
 function IntakeDriver() {
   const { startUpload } = useIntakeOperation();
@@ -91,8 +102,15 @@ function renderShell(
 }
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    // L'assistente è configurato: il pannello si apre e il campo della domanda è attivo.
+    assistantStatusMock.mockResolvedValue({ enabled: true });
+  });
+
   afterEach(() => {
     uploadMock.mockReset();
+    assistantStatusMock.mockReset();
+    assistantSendMock.mockReset();
     window.localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
@@ -313,5 +331,39 @@ describe('AppShell', () => {
       'Richieste di offerta',
     );
     expect(screen.getByRole('link', { name: 'Ordini' })).toHaveAttribute('title', 'Ordini');
+  });
+
+  it("il pannello dell'assistente c'è nelle schermate autenticate e non nel login", () => {
+    const view = renderShell();
+    expect(
+      screen.getByRole('button', { name: "Apri l'assistente in sola lettura" }),
+    ).toBeInTheDocument();
+    view.unmount();
+
+    renderShell(authValue(), '/login');
+    expect(screen.queryByRole('button', { name: "Apri l'assistente in sola lettura" })).toBeNull();
+  });
+
+  it("la conversazione dell'assistente resta cambiando pagina", async () => {
+    const user = userEvent.setup();
+    assistantSendMock.mockResolvedValue({
+      answer: 'Un ordine in bozza.',
+      citations: [],
+      toolCallsUsed: 1,
+    });
+    renderShell();
+
+    await user.click(screen.getByRole('button', { name: "Apri l'assistente in sola lettura" }));
+    const input = screen.getByLabelText("Domanda per l'assistente");
+    await waitFor(() => expect(input).toBeEnabled());
+    await user.type(input, 'Che ordini ci sono?');
+    await user.click(screen.getByRole('button', { name: 'Invia la domanda' }));
+    expect(await screen.findByText('Un ordine in bozza.')).toBeInTheDocument();
+
+    // Cambio pagina: la shell resta montata, quindi il dialogo e i messaggi sono ancora lì.
+    await user.click(screen.getByRole('link', { name: 'Richieste di offerta' }));
+    expect(screen.getByRole('main')).toHaveTextContent('Elenco richieste');
+    expect(screen.getByRole('dialog', { name: 'Assistente in sola lettura' })).toBeInTheDocument();
+    expect(screen.getByText('Un ordine in bozza.')).toBeInTheDocument();
   });
 });

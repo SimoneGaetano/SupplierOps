@@ -362,6 +362,86 @@
   }
 }
 
+/* Assistente in sola lettura: il robottino tondo sta sempre in basso a destra e, cliccato, apre
+   la finestrella sopra di sé con un ingrandimento elastico dall'angolo in basso. Il robottino usa
+   i colori fissi del marchio (come il cubo del logo, indipendenti dal tema); la finestrella usa i
+   token del tema. Con "movimento ridotto" il bottone non si muove, gli occhi non sbattono e la
+   finestrella compare già ferma. */
+.assistant-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  transition: transform 0.2s ease;
+}
+.assistant-btn:hover {
+  transform: scale(1.08);
+}
+.assistant-btn:active {
+  transform: scale(0.92);
+}
+.assistant-btn svg {
+  display: block;
+}
+.assistant-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: assistant-blink 4s infinite;
+}
+@keyframes assistant-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes assistant-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.6);
+  }
+}
+.assistant-pop {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 48px));
+  max-height: min(75vh, 560px);
+  overflow: hidden;
+  border: 1px solid var(--so-border);
+  border-radius: 16px;
+  background-color: var(--so-surface);
+  color: var(--so-text);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.3);
+  transform-origin: bottom right;
+  animation: assistant-pop-in 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-btn {
+    transition: none;
+  }
+  .assistant-eyes {
+    animation: none;
+  }
+  .assistant-pop {
+    animation: none;
+  }
+}
+
 @theme {
   /* Nessun font esterno: solo lo stack di sistema. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

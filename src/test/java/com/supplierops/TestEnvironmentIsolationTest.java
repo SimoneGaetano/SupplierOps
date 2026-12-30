@@ -29,6 +29,10 @@ class TestEnvironmentIsolationTest {
         // Il ponte verso n8n è spento di default nei test: un URL esportato nella shell non deve
         // far partire chiamate verso un n8n vero.
         assertThat(System.getProperty("supplierops.intake.bridge.webhook-url")).isEmpty();
+        // L'assistente è spento di default nei test: indirizzo e modello esportati nella shell non
+        // devono far partire chiamate verso un provider AI vero durante la suite.
+        assertThat(System.getProperty("supplierops.assistant.url")).isEmpty();
+        assertThat(System.getProperty("supplierops.assistant.model")).isEmpty();
         assertThat(System.getProperty("supplierops.security.jwt.secret"))
                 .isEqualTo("test-only-jwt-secret-0123456789abcdef");
         assertThat(System.getProperty("supplierops.bootstrap.admin.email")).isEmpty();

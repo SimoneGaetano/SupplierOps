@@ -238,6 +238,10 @@ public class SecurityConfig {
                         // autenticato (serve a decidere se mostrare la sezione attiva o oscurata);
                         // l'invio del documento spetta a chi può creare offerte, mentre VIEWER e
                         // ADMIN restano in sola lettura.
+                        // Assistente in sola lettura: stato e domanda sono per qualunque utente
+                        // autenticato (legge con i propri permessi e il proprio ambito), senza ruoli
+                        // riservati. Non c'è alcuna rotta di scrittura presso il modulo.
+                        .requestMatchers("/api/v1/assistant/**").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/intake/bridge").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/intake/bridge/offers")
                         .hasAnyRole("PROCUREMENT_MANAGER", "BUYER")

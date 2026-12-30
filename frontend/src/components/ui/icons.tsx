@@ -332,3 +332,13 @@ export function IconEyeOff(props: IconProps) {
     </Icon>
   );
 }
+
+/** Invia: freccia verso l'alto, come la barra di composizione. */
+export function IconSend(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 19V5" />
+      <path d="m6 11 6-6 6 6" />
+    </Icon>
+  );
+}

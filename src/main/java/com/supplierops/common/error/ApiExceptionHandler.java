@@ -7,8 +7,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -52,6 +54,22 @@ public class ApiExceptionHandler {
         ProblemDetail problem = ApiProblems.create(exception.getStatus(), exception.getCode(),
                 exception.getMessage(), instance(request));
         return ApiProblems.withErrors(problem, exception.getErrors());
+    }
+
+    /**
+     * Rate limit superato su un endpoint che non ha un filtro davanti (l'assistente): stesso
+     * {@code ProblemDetail} con {@code 429} e codice {@code too_many_attempts}, più l'header
+     * {@code Retry-After} in secondi come lo scrivono i filtri di login e intake. Il ritorno è un
+     * {@link ResponseEntity} perché l'header non fa parte del corpo del problema.
+     */
+    @ExceptionHandler(TooManyAttemptsException.class)
+    ResponseEntity<ProblemDetail> handleTooManyAttempts(TooManyAttemptsException exception,
+                                                         HttpServletRequest request) {
+        ProblemDetail problem = ApiProblems.create(exception.getStatus(), exception.getCode(),
+                exception.getMessage(), instance(request));
+        return ResponseEntity.status(exception.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(exception.retryAfterSeconds()))
+                .body(problem);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

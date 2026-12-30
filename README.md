@@ -73,6 +73,11 @@ leggono e si registrano dalla pagina dell'ordine.
   non cliccabile con «Solo in locale · Non attivo»; ponte attivo = «Apri ›» e upload per PM/BUYER.
 - **Ricerca globale**: `Ctrl/⌘K` o `/search?q=…`; parte da **1 carattere** ovunque (campo e API),
   con attesa di battitura, chip di sezione, risultati cliccabili e ricerca nelle pagine dell'app.
+- **Assistente in sola lettura**: pannello fisso in basso a destra (presente in tutte le schermate
+  autenticate, non nel login). Risponde su ordini, confronto offerte, incidenti e KPI citando i
+  documenti con collegamenti alle loro pagine; non crea, non modifica e non approva nulla. Si chiude
+  con `Esc` o con la X, la conversazione resta nella sessione del browser cambiando pagina. Con
+  l'assistente spento il pannello spiega che non è configurato e non invia nulla.
 
 Il server resta l'autorità su permessi, stati, quantità e ambito («solo proprie» per il `BUYER`):
 `VIEWER` e `ADMIN` leggono soltanto, «Approva»/«Rifiuta» sono solo per `PROCUREMENT_MANAGER`, la
@@ -84,8 +89,8 @@ gestione utenti solo per `ADMIN`. Gli errori arrivano con il codice vero (`Probl
   (resource server JWT HS256), Bean Validation, springdoc OpenAPI 3 / Swagger UI.
 - PostgreSQL 18, schema solo Flyway (`ddl-auto=validate`), migrazioni `V1`–`V10`. Moduli `user`,
   `supplier`, `catalog`, `rfq`, `offer`, `order`, `delivery`, `incident`, `report`, `search`,
-  `intake`, con `web`, `service`, `repository`, `domain`, `dto` senza accesso ai repository altrui;
-  `demo` è infrastruttura e scrive solo tramite i service.
+  `intake`, `assistant`, con `web`, `service`, `repository`, `domain`, `dto` senza accesso ai
+  repository altrui; `demo` è infrastruttura e scrive solo tramite i service.
 - Docker multi-stage (fase Node per la SPA, JRE 21 Temurin non root, healthcheck), Docker Compose e
   Blueprint Render.
 - Frontend: Vite, React, TypeScript, Tailwind, React Router, TanStack Query, react-hook-form,
@@ -128,6 +133,7 @@ Le variabili d'ambiente hanno precedenza su `.env`; `.env.example` contiene solo
 | `SUPPLIEROPS_DEMO_SEED`, `SUPPLIEROPS_DEMO_PASSWORD` | dati dimostrativi e password comune | `false` (`true` in Compose), password demo |
 | `SUPPLIEROPS_INTAKE_API_KEY` | chiave `X-Intake-Key` dell'endpoint di intake | assente: endpoint `503` |
 | `SUPPLIEROPS_N8N_INTAKE_WEBHOOK_URL` | URL webhook n8n del ponte `/intake` | assente: ponte spento (`enabled:false`) |
+| `SUPPLIEROPS_ASSISTANT_URL`, `_MODEL`, `_API_KEY` | base del provider OpenAI-compatibile (Groq, Gemini, OpenAI, Ollama), modello e chiave | vuoti: assistente spento (`enabled:false`, chat `503`) |
 | `SUPPLIEROPS_BUSINESS_ZONE` | fuso delle date di business e anno dei numeri | `UTC` (IANA, es. `Europe/Rome`) |
 | `SUPPLIEROPS_WEB_COOKIE_SECURE` | attributo `Secure` del cookie refresh SPA | `true`; profilo `dev` lo spegne |
 | `SPRING_PROFILES_ACTIVE` | profilo Spring (`dev` per cookie senza `Secure` in HTTP) | vuoto |
@@ -157,6 +163,7 @@ Tutte le API sono sotto `/api/v1`; gli errori usano `ProblemDetail` (RFC 9457) c
 | KPI | `/reports/suppliers`, `/reports/suppliers/{id}` | `value`, `numerator`, `denominator`; `denominator=0` → `null` |
 | Ricerca | `GET /search?q=<testo>&types=...` | cinque sezioni, al massimo 5 voci ciascuna + `total` |
 | Intake | `POST /intake/offers` (`X-Intake-Key`); ponte `/intake/bridge`, `/intake/bridge/offers` | intake da documento e sezione locale |
+| Assistente | `GET /assistant/status`, `POST /assistant/chat` | sola lettura, citazioni verificate, `503 assistant_not_configured` / `assistant_unavailable` |
 | Pubblico | `/actuator/health`, `/swagger-ui/**`, `/v3/api-docs/**` | stato complessivo; Swagger disattivabile |
 
 **Ricerca globale.** `q` richiede da **1 a 100 caratteri** dopo gli spazi esterni; `%`, `_` e `!`
@@ -206,28 +213,63 @@ docker exec supplierops-n8n n8n publish:workflow --id=supplieropsIntak; docker r
 (in Compose con n8n sulla rete interna: `http://n8n:10000/webhook/intake-offerta-webhook`). Senza
 n8n il progetto si avvia, si testa e passa la CI; il workflow **non gira in CI**.
 
+## Assistente in sola lettura
+
+`GET /api/v1/assistant/status` dice se l'assistente è configurato (`{ "enabled": boolean }`, nessun
+segreto né indirizzo). `POST /api/v1/assistant/chat` accetta `{ "message": "...", "history": [...] }`
+(domanda 1–1000 caratteri, al massimo 6 turni precedenti con ruolo `user`/`assistant`) e risponde
+`{ "answer", "citations": [{ "id", "type", "label", "href" }], "toolCallsUsed" }`.
+
+- **Sola lettura per costruzione**: il modulo non espone alcuno strumento di scrittura. Le dodici
+  letture disponibili (ricerca globale, ordini e loro consegne/incidenti, RFQ con offerte e
+  confronto, offerta, fornitore, prodotto, KPI per fornitore, incidenti) passano dai service
+  esistenti con l'identità del token: permessi e ambito «solo proprie» del `BUYER` valgono come
+  nelle API, e un documento fuori ambito resta invisibile. Nessuno strumento sugli utenti.
+- **Citazioni verificate dal server**: `citations[]` contiene solo record restituiti dagli
+  strumenti in quel turno, con la rotta dell'interfaccia (`/orders/:id`, `/reports/:supplierId`, …).
+  Un identificativo inventato dal modello non diventa una citazione e viene sostituito nel testo.
+- **Digest del dominio**: le regole (ruoli, stati, vincoli v1, KPI, errori) stanno in
+  `src/main/resources/assistant/domain-digest.md`, breve e versionato, letto dal classpath.
+- **Configurazione**: `SUPPLIEROPS_ASSISTANT_URL` (base del provider, il client aggiunge
+  `/chat/completions`), `SUPPLIEROPS_ASSISTANT_MODEL` e `SUPPLIEROPS_ASSISTANT_API_KEY` (facoltativa
+  per un Ollama locale). Senza indirizzo o modello l'assistente è spento: `503
+  assistant_not_configured`; provider irraggiungibile, `500`/`429`, timeout o risposta illeggibile
+  danno `503 assistant_unavailable`. Al massimo 4 passaggi di lettura per domanda, 20 domande al
+  minuto per utente e IP (`429 too_many_attempts` con `Retry-After`).
+- **Nessuna dipendenza nuova**: la chiamata al modello è un `RestClient` con il protocollo Chat
+  Completions OpenAI-compatibile; nessuna tabella, nessuna migrazione, nessuna conversazione salvata.
+
+```powershell
+# Ollama locale, esempio
+docker run -d -p 11434:11434 ollama/ollama
+# poi, nell'app: SUPPLIEROPS_ASSISTANT_URL=http://localhost:11434/v1 e SUPPLIEROPS_ASSISTANT_MODEL=qwen2.5-coder:7b
+```
+
 ## Test
 
 ```powershell
-.\mvnw.cmd -B verify      # backend: 430 test (unitari, API, Testcontainers PostgreSQL 18)
+.\mvnw.cmd -B verify      # backend: 461 test (unitari, API, Testcontainers PostgreSQL 18)
 cd frontend
-npm run lint; npm run format:check; npm run test; npm run build   # 216 test in 49 file
+npm run lint; npm run format:check; npm run test; npm run build   # 223 test in 50 file
 ```
 
 I test API e d'integrazione usano HTTP reale e `postgres:18-alpine` con Testcontainers: **Docker deve
 essere attivo**. La suite backend include matrice di sicurezza, test end-to-end, concorrenza,
-seeder, ricerca globale, ponte intake (`IntakeBridgeApiTest`, 10 test) e guardia del workflow
+seeder, ricerca globale, ponte intake (`IntakeBridgeApiTest`, 10 test), guardia del workflow
 (`N8nWorkflowStructureTest`, 10 test: tre ingressi, un solo validatore/normalizzatore/endpoint,
-`Webhook` senza allowlist, nessun nodo modello raggiungibile dal form pubblico). La CI
-(`.github/workflows/ci.yml`) esegue job Maven e frontend (lint, formato, test, build); il workflow
-n8n non è richiesto e i test non chiamano modelli esterni.
+`Webhook` senza allowlist, nessun nodo modello raggiungibile dal form pubblico) e l'assistente con un
+provider finto in-process (`AssistantApiTest` 9, `AssistantGoldenQuestionsTest` 8 con le domande
+d'oro, `AssistantScopeApiTest` 3 sull'ambito di due buyer, `AssistantDisabledApiTest` 2,
+`AssistantRateLimitApiTest` 1, `AssistantToolContextTest` 6). La CI (`.github/workflows/ci.yml`)
+esegue job Maven e frontend (lint, formato, test, build); il workflow n8n non è richiesto e i test
+non chiamano modelli esterni.
 
 ## Struttura
 
 ```text
 src/main/java/com/supplierops/  common, user, supplier, catalog, rfq, offer, order, delivery,
-                                 incident, report, search, intake, demo
-src/main/resources/              application.yml, db/migration/V1..V10, spa/ (nell'immagine)
+                                 incident, report, search, intake, assistant, demo
+src/main/resources/              application.yml, db/migration/V1..V10, assistant/domain-digest.md, spa/ (nell'immagine)
 src/test/java/com/supplierops/   test unitari, API, integrazione e guardie del workflow
 frontend/                        api, auth, components, pages, preferences, theme, lib, test
 n8n/                             workflow, prompt, schema, replay, samples, Dockerfile
@@ -253,6 +295,11 @@ altrui; l'OpenAPI è generato dal codice su `/v3/api-docs`.
 - **Interfaccia web**: consegne dall'ordine, nessuna registrazione dalla login, preferenze salvate
   per utente; splash rimossa dopo 15 s se il bundle non parte; pulizia refresh token oltre 30 giorni
   è l'unica cancellazione fisica (solo sicurezza).
+- **Assistente**: risponde solo con un provider configurato (senza chiave o modello resta spento);
+  al massimo 4 passaggi di lettura per domanda, contatore del rate limit in memoria per istanza,
+  conversazione non salvata (si perde ricaricando la pagina); digest del dominio da aggiornare a mano
+  quando cambiano le regole; la qualità della sintesi dipende dal modello scelto, mentre sola
+  lettura, ambito e citazioni non dipendono da lui.
 
 
 
